@@ -1,0 +1,89 @@
+# Axle QA — API, web and Postgres.
+#
+#   docker compose up --build
+#   web  http://127.0.0.1:8080   (nginx serves the built app and proxies /api)
+#   api  http://127.0.0.1:4000   (the mobile app points here)
+#
+# The `seed` service creates the demo accounts once per start-up (it is
+# idempotent). Delete that service, or add `profiles: [seed]` to it, when the
+# database holds real records.
+name: axle-qa
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ronsco}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ronsco}
+      POSTGRES_DB: ${POSTGRES_DB:-axle}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./api
+    image: axle-qa-api:local
+    environment:
+      # A real Postgres turns off the PGlite fallback.
+      DATABASE_URL: postgres://${POSTGRES_USER:-ronsco}:${POSTGRES_PASSWORD:-ronsco}@db:5432/${POSTGRES_DB:-axle}
+      # Containers must listen on all interfaces; the bare process stays on 127.0.0.1.
+      HOST: 0.0.0.0
+      PORT: 4000
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-secret-change-me}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      # Used to build invite links that leave the API by email.
+      APP_URL: ${APP_URL:-http://127.0.0.1:8080}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Axle QA <onboarding@resend.dev>}
+    ports:
+      - '${API_PORT:-4000}:4000'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
+  # One-shot: users, devices and the controlled template. Runs after the API has
+  # migrated, so the two never race on schema.
+  seed:
+    build:
+      context: ./api
+    image: axle-qa-api:local
+    command: npm run seed
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-ronsco}:${POSTGRES_PASSWORD:-ronsco}@db:5432/${POSTGRES_DB:-axle}
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-secret-change-me}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: 'no'
+
+  web:
+    build:
+      context: ./web
+    image: axle-qa-web:local
+    ports:
+      - '${WEB_PORT:-8080}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:

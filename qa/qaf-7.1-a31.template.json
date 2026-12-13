@@ -1,0 +1,210 @@
+{
+  "templateKey": "ronsco.qaf-7.1-a31",
+  "title": "6½ x 9 Axle Finish Machining — Process Control Sheet",
+  "derivedFrom": "photographs of the front and back of the issued sheet",
+  "document": {
+    "number": "QAF 7.1-A31",
+    "reference": "QWI 7.1-05A",
+    "revision": "2025-11-25",
+    "issued": "2007-08-28",
+    "preparedBy": "Stephan Masson",
+    "approvedBy": "Mike Lewis",
+    "pages": 2,
+    "controlNote": "This document is controlled only if printed on blue paper.",
+    "revisionHistory": [
+      { "page": "All", "reason": "Initial Issue", "date": "2007-08-28", "reviewer": "Mike Lewis", "position": "Director of Wheel Shop Operations" },
+      { "page": "All", "reason": "Change to New Format of Documents", "date": "2016-04-04", "reviewer": "Stephan Masson", "position": "Quality Assurance Manager" },
+      { "page": "All", "reason": "(unreadable on photograph — confirm from original)", "date": "2016-06-21", "reviewer": "Stephan Masson", "position": "Quality Assurance Manager" },
+      { "page": "1,2", "reason": "Increase upper tolerance for dust guard rough dia. and add step 12", "date": "2016-09-12", "reviewer": "Stephan Masson", "position": "Quality Assurance Manager" },
+      { "page": "1", "reason": "Delete dust guard surface finish inspection; not done at the lathe", "date": "2017-05-05", "reviewer": "Stephan Masson", "position": "Quality Assurance Manager" },
+      { "page": "1", "reason": "Step # 7: Increase upper tolerance", "date": "2025-11-25", "reviewer": "Stephan Masson", "position": "Quality Assurance Manager" },
+      { "page": "1", "reason": "Add Step # 11: Measuring the U dimension", "date": "2025-11-25", "reviewer": "Stephan Masson", "position": "Quality Assurance Manager" }
+    ]
+  },
+  "appliesTo": {
+    "axleClass": "K",
+    "axleSize": "6.5x9",
+    "partNumber": "RON-A002",
+    "drawingNumber": "RON-A002"
+  },
+  "standards": [
+    "AAR MSRP Section G-II (tolerance reference for characteristic 1)",
+    "AAR M-1003 (facility quality assurance certification)"
+  ],
+  "units": "inch",
+  "globalNotes": [
+    "All dimensions are in inches.",
+    "TOOL CHANGE EVERY 4 AXLES.",
+    "ST = axle end with serial number stamped; NST = axle end without serial number.",
+    "ACC = summarised accuracy; REJ = reject. (The printed legend reads \"ACC for Acceptance\".)"
+  ],
+  "session": {
+    "description": "One printed sheet covers up to three groups of ten axles. In each group the first axle is checked in full on the front; the remaining nine are recorded on the verso by serial with a summary verdict.",
+    "fields": [
+      { "id": "session_date", "label": "Date", "type": "date", "required": true, "note": "Sheet is pre-printed with the year 2026." },
+      { "id": "wheelset_size", "label": "Wheelset size", "type": "enum", "options": ["R", "OS"], "labels": { "R": "Regular", "OS": "Oversize" }, "required": true, "note": "Drives the characteristic 7 tolerance." },
+      { "id": "shift", "label": "Shift", "type": "enum", "options": ["day", "afternoon"], "required": true },
+      { "id": "operator_initial", "label": "Operator initial", "type": "text", "required": true },
+      { "id": "part_number", "label": "Part #", "type": "text", "default": "RON-A002", "readOnly": true },
+      { "id": "drawing_number", "label": "DWR #", "type": "text", "default": "RON-A002", "readOnly": true }
+    ]
+  },
+  "sampling": {
+    "rule": "1 in 10 — within each group of ten consecutive axles the first axle is checked in full; axles 2 to 10 are recorded by serial number with a summary verdict.",
+    "lotSize": 10,
+    "columns": 3,
+    "perColumn": { "fullCheck": 1, "followers": 9 },
+    "serialsPerSheet": { "front": 3, "verso": 27, "total": 30 },
+    "columnMeaning": "One column per group of ten axles. A sheet holds at most three groups (30 axles); a group may be left partially filled when a shift ends.",
+    "fullCheckDefinition": "All characteristics due for the axle are measured on both ends; serial recorded in the column header on the front.",
+    "followerDefinition": "Serial number plus one ACC (summarised accuracy) and REJ if rejected, recorded on the verso. No measurements and no per-end values."
+  },
+  "characteristics": [
+    {
+      "no": 1,
+      "id": "gouges_axle_body",
+      "label": "No excessive gouges in axle body",
+      "type": "attribute",
+      "ends": ["ST", "NST"],
+      "rule": "Per AAR MSRP G-II. Max 1/8. Machinable damage accepted below 1/8.",
+      "instrument": "Visual",
+      "frequency": { "kind": "every_axle", "stated": "Visual (100% - check every axle); no rust to end faces" }
+    },
+    {
+      "no": 2,
+      "id": "overall_length_o",
+      "label": "Overall length (O)",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        { "id": "overall_length_o", "lsl": 87.0935, "usl": 87.2185, "decimals": 4 }
+      ],
+      "instrument": "\"O\" dimension gauge",
+      "frequency": { "kind": "one_in_ten", "n": 10, "stated": "One out of 10 axles" },
+      "notes": ["Must be between notches"]
+    },
+    {
+      "no": 3,
+      "id": "center_angle",
+      "label": "Center angle",
+      "type": "gauge",
+      "ends": ["ST", "NST"],
+      "expected": "60°",
+      "instrument": "Axle centering gauge",
+      "frequency": { "kind": "every_axle", "stated": "100% - check every axle" }
+    },
+    {
+      "no": 4,
+      "id": "machined_surfaces",
+      "label": "Machined surfaces",
+      "type": "attribute",
+      "ends": ["ST", "NST"],
+      "rule": "No cracks or pittings. No chatter.",
+      "instrument": "Visual",
+      "frequency": { "kind": "every_axle", "stated": "100% - check every axle" }
+    },
+    {
+      "no": 5,
+      "id": "brg_journal_dia_rough",
+      "label": "Brg. journal dia. rough",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        { "id": "brg_journal_dia_rough", "lsl": 6.2012, "usl": 6.2062, "decimals": 4, "entry": { "prefix": "6.20", "digits": 2 } }
+      ],
+      "instrument": "6-7 micrometer",
+      "frequency": { "kind": "sample_unit", "stated": null }
+    },
+    {
+      "no": 6,
+      "id": "dust_guard_seat_dia",
+      "label": "Dust guard seat dia.",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        { "id": "dust_guard_seat_dia", "lsl": 7.532, "usl": 7.55, "decimals": 3, "entry": { "prefix": "7.5", "digits": 3 } }
+      ],
+      "instrument": "7-8 micrometer",
+      "frequency": { "kind": "sample_unit", "stated": null }
+    },
+    {
+      "no": 7,
+      "id": "wheel_seat_dia_and_roundness",
+      "label": "Wheel seat diameter and roundness",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        {
+          "id": "wheel_seat_dia",
+          "decimals": 3,
+          "entry": { "prefix": "8.", "digits": 3 },
+          "rules": [
+            { "when": { "wheelset_size": "R" }, "lsl": 8.735, "usl": 8.765 },
+            { "when": { "wheelset_size": "OS" }, "lsl": 8.86, "usl": 8.89 }
+          ]
+        },
+        { "id": "wheel_seat_roundness", "max": 0.015, "decimals": 4, "verify": "Photograph reads 0.015 max; one crop reads 0.0015. Confirm on the paper original." }
+      ],
+      "instrument": "8-9 micrometer",
+      "frequency": { "kind": "sample_unit", "stated": null },
+      "notes": ["X 2 on dia. and 3 dia. along length"]
+    },
+    {
+      "no": 8,
+      "id": "wheel_seat_length_taper",
+      "label": "Wheel seat dia. length taper",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        { "id": "taper_outboard", "max": 0.0, "decimals": 3 },
+        { "id": "taper_inboard", "min": 0.0, "max": 0.002, "decimals": 3 }
+      ],
+      "instrument": "8-9 micrometer",
+      "frequency": { "kind": "sample_unit", "stated": null },
+      "notes": ["Taper must not be positive towards outboard"]
+    },
+    {
+      "no": 9,
+      "id": "wheel_seat_surface_finish",
+      "label": "Wheel seat surface finish",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        { "id": "surface_finish", "lsl": 90, "usl": 135, "unit": "µin", "decimals": 0, "readings": ["high", "low"] }
+      ],
+      "instrument": "Profilometer",
+      "frequency": { "kind": "one_in_ten", "n": 10, "stated": "One out of 10 axles" },
+      "notes": ["Record high and low"]
+    },
+    {
+      "no": 10,
+      "id": "barcode_label",
+      "label": "Bar code label",
+      "type": "attribute",
+      "ends": ["ST", "NST"],
+      "rule": "Label must carry CID #, axle size, Ronsco shop code, serial, heat #. Applied in centre of body, 6\" apart.",
+      "instrument": "Visual",
+      "frequency": { "kind": "every_axle", "stated": "2 labels per axle" }
+    },
+    {
+      "no": 11,
+      "id": "u_dimension",
+      "label": "U dimension",
+      "type": "measure",
+      "ends": ["ST", "NST"],
+      "measures": [
+        { "id": "u_dimension", "lsl": 69.2315, "usl": 69.3565, "decimals": 4 }
+      ],
+      "instrument": "U dimension gauge",
+      "frequency": { "kind": "sample_unit", "stated": null },
+      "notes": ["Class K"]
+    }
+  ],
+  "signOff": {
+    "fields": ["qa_review_and_approval", "stamp", "date"],
+    "note": "Recorded on the verso (page 2 of 2)."
+  },
+  "processControl": [
+    { "id": "tool_change", "rule": "Tool change every 4 axles", "recordedOnSheet": false }
+  ]
+}
