@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { ApiError, login } from '../api';
 import { useAuth } from '../auth';
 
@@ -96,6 +97,10 @@ export default function Login() {
             ))}
           </ul>
         </div>
+
+        <p className="login-foot">
+          New to the app? <Link to="/about">About Axle QA</Link>
+        </p>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { useAuth } from './auth';
 import Home from './components/Home';
 import RequireAuth from './components/RequireAuth';
 import Shell from './components/Shell';
+import About from './pages/About';
 import Login from './pages/Login';
 import Queue from './pages/Queue';
 import Lookup from './pages/Lookup';
@@ -24,6 +25,7 @@ export default function App() {
   const { user } = useAuth();
   return (
     <Routes>
+      <Route path="/about" element={<About />} />
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/invite/:token" element={<Invite />} />
       <Route
