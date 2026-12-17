@@ -45,26 +45,6 @@ export function sha256(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value)).digest('hex');
 }
 
-export function asString(value: unknown, field: string, max = 500): string {
-  if (typeof value !== 'string' || !value.trim()) badRequest(`${field} is required`);
-  const trimmed = value.trim();
-  if (trimmed.length > max) badRequest(`${field} is too long`);
-  return trimmed;
-}
-
-export function asNumber(value: unknown, field: string): number {
-  const n = typeof value === 'string' ? Number(value) : value;
-  if (typeof n !== 'number' || !Number.isFinite(n)) badRequest(`${field} must be a number`);
-  return n;
-}
-
-export function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
-  if (typeof value !== 'string' || !allowed.includes(value as T)) {
-    badRequest(`${field} must be one of: ${allowed.join(', ')}`);
-  }
-  return value as T;
-}
-
 export function errorHandler(
   error: unknown,
   _req: Request,

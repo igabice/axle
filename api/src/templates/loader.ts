@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
-import type { Queryable } from '../db.ts';
+import type { Db } from '../db.ts';
+import type { Prisma } from '../generated/prisma/client.ts';
 import type { TemplateDefinition } from './types.ts';
 import { validateTemplate } from './validator.ts';
 
@@ -41,8 +42,28 @@ export interface TemplateRow {
   part_number: string | null;
   definition: TemplateDefinition;
   revision_history: unknown;
-  effective_from: string;
-  retired_at: string | null;
+  effective_from: Date;
+  retired_at: Date | null;
+}
+
+type TemplateRecord = Prisma.InspectionTemplateGetPayload<object>;
+
+function toTemplateRow(row: TemplateRecord): TemplateRow {
+  return {
+    id: row.id,
+    template_key: row.templateKey,
+    document_number: row.documentNumber,
+    document_revision: row.documentRevision,
+    reference_doc: row.referenceDoc,
+    title: row.title,
+    axle_class: row.axleClass,
+    axle_size: row.axleSize,
+    part_number: row.partNumber,
+    definition: row.definition as unknown as TemplateDefinition,
+    revision_history: row.revisionHistory,
+    effective_from: row.effectiveFrom,
+    retired_at: row.retiredAt,
+  };
 }
 
 /**
@@ -50,44 +71,44 @@ export interface TemplateRow {
  * document_revision), so a new revision is a new row and every historical
  * session keeps pointing at the definition it was taken against.
  */
-export async function upsertTemplate(db: Queryable, def: TemplateDefinition): Promise<TemplateRow> {
-  const { rows } = await db.query<TemplateRow>(
-    `insert into inspection_template
-       (template_key, document_number, document_revision, reference_doc, title,
-        axle_class, axle_size, part_number, definition, revision_history,
-        prepared_by, approved_by, effective_from)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, coalesce($13::timestamptz, now()))
-     on conflict (document_number, document_revision) do update
-       set definition = excluded.definition,
-           revision_history = excluded.revision_history,
-           title = excluded.title
-     returning *`,
-    [
-      def.templateKey,
-      def.document.number,
-      def.document.revision,
-      def.document.reference ?? null,
-      def.title,
-      def.appliesTo.axleClass ?? '',
-      def.appliesTo.axleSize ?? '',
-      def.appliesTo.partNumber ?? null,
-      JSON.stringify(def),
-      JSON.stringify(def.document.revisionHistory ?? []),
-      def.document.preparedBy ?? null,
-      def.document.approvedBy ?? null,
-      def.document.issued ?? null,
-    ],
-  );
-  return rows[0];
+export async function upsertTemplate(database: Db, def: TemplateDefinition): Promise<TemplateRow> {
+  const definition = def as unknown as Prisma.InputJsonValue;
+  const revisionHistory = (def.document.revisionHistory ?? []) as unknown as Prisma.InputJsonValue;
+  const row = await database.inspectionTemplate.upsert({
+    where: {
+      documentNumber_documentRevision: {
+        documentNumber: def.document.number,
+        documentRevision: def.document.revision,
+      },
+    },
+    create: {
+      templateKey: def.templateKey,
+      documentNumber: def.document.number,
+      documentRevision: def.document.revision,
+      referenceDoc: def.document.reference ?? null,
+      title: def.title,
+      axleClass: def.appliesTo.axleClass ?? '',
+      axleSize: def.appliesTo.axleSize ?? '',
+      partNumber: def.appliesTo.partNumber ?? null,
+      definition,
+      revisionHistory,
+      preparedBy: def.document.preparedBy ?? null,
+      approvedBy: def.document.approvedBy ?? null,
+      effectiveFrom: def.document.issued ? new Date(def.document.issued) : new Date(),
+    },
+    update: {
+      definition,
+      revisionHistory,
+      title: def.title,
+    },
+  });
+  return toTemplateRow(row);
 }
 
-export async function latestTemplate(db: Queryable, key: string): Promise<TemplateRow | null> {
-  const { rows } = await db.query<TemplateRow>(
-    `select * from inspection_template
-      where template_key = $1 and retired_at is null
-      order by effective_from desc, document_revision desc
-      limit 1`,
-    [key],
-  );
-  return rows[0] ?? null;
+export async function latestTemplate(database: Db, key: string): Promise<TemplateRow | null> {
+  const row = await database.inspectionTemplate.findFirst({
+    where: { templateKey: key, retiredAt: null },
+    orderBy: [{ effectiveFrom: 'desc' }, { documentRevision: 'desc' }],
+  });
+  return row ? toTemplateRow(row) : null;
 }

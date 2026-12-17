@@ -208,7 +208,7 @@ export default function InsightsPage() {
   const currentRate = totals ? rate(totals.current) : null;
   const previousRate = totals ? rate(totals.previous) : null;
   const noun = granularity === 'day' ? 'day' : granularity === 'week' ? 'week' : 'month';
-  const staleCount = data ? data.open.sheets.filter((sheet) => sheet.stale).length : 0;
+  const staleCount = data ? data.open.staleTotal : 0;
 
   return (
     <div className="page">

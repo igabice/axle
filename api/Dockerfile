@@ -4,11 +4,15 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-COPY package.json ./
+# Prisma needs its config and schema for postinstall (`prisma generate`).
+COPY package.json package-lock.json* ./
+COPY prisma.config.ts ./
+COPY prisma ./prisma
 RUN npm install --no-audit --no-fund
 
-# Source, migrations, templates and the PDF fonts all live under api/.
+# Source, templates and the PDF fonts all live under api/.
 COPY . .
+RUN npx prisma generate
 
 EXPOSE 4000
 CMD ["npm", "start"]

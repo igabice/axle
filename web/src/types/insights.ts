@@ -44,6 +44,8 @@ export interface Insights {
   open: {
     total: number;
     limit: number;
+    /** Open for more than 8 hours, across every open sheet. */
+    staleTotal: number;
     sheets: InsightOpenSheet[];
   };
 }

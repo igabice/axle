@@ -1,5 +1,5 @@
 import { hashSecret } from './auth.ts';
-import { db } from './db.ts';
+import { closeDb, db } from './db.ts';
 import { migrate } from './migrate.ts';
 import { loadTemplateFiles, upsertTemplate } from './templates/loader.ts';
 import type { UserRole } from './templates/types.ts';
@@ -26,38 +26,37 @@ const users: SeedUser[] = [
 ];
 
 for (const user of users) {
-  const existing = await db().query<{ id: string }>(
-    user.badge ? 'select id from app_user where badge = $1' : 'select id from app_user where email = $1',
-    [user.badge ?? user.email],
-  );
-  let id = existing.rows[0]?.id;
-  if (!id) {
-    const inserted = await db().query<{ id: string }>(
-      `insert into app_user (badge, email, display_name, pin_hash, password_hash)
-       values ($1, $2, $3, $4, $5) returning id`,
-      [
-        user.badge ?? null,
-        user.email ?? null,
-        user.name,
-        user.kind === 'pin' ? hashSecret(user.secret) : null,
-        user.kind === 'password' ? hashSecret(user.secret) : null,
-      ],
-    );
-    id = inserted.rows[0]!.id;
-  }
+  const existing = await db().appUser.findFirst({
+    where: user.badge ? { badge: user.badge } : { email: user.email },
+    select: { id: true },
+  });
+  const id =
+    existing?.id ??
+    (
+      await db().appUser.create({
+        data: {
+          badge: user.badge ?? null,
+          email: user.email ?? null,
+          displayName: user.name,
+          pinHash: user.kind === 'pin' ? hashSecret(user.secret) : null,
+          passwordHash: user.kind === 'password' ? hashSecret(user.secret) : null,
+        },
+        select: { id: true },
+      })
+    ).id;
   for (const role of user.roles) {
-    await db().query(
-      'insert into app_user_role (user_id, role) values ($1, $2) on conflict do nothing',
-      [id, role],
-    );
+    await db().appUserRole.createMany({
+      data: [{ userId: id, role }],
+      skipDuplicates: true,
+    });
   }
 }
 
-await db().query(
-  `insert into device (device_uid, label)
-   values ('DEV-TABLET-01', 'QA station tablet 1')
-   on conflict (device_uid) do nothing`,
-);
+await db().device.upsert({
+  where: { deviceUid: 'DEV-TABLET-01' },
+  create: { deviceUid: 'DEV-TABLET-01', label: 'QA station tablet 1' },
+  update: {},
+});
 
 for (const def of await loadTemplateFiles()) {
   const row = await upsertTemplate(db(), def);
@@ -72,3 +71,5 @@ console.log('  web      supervisor@ronsco.local / supervisor123');
 console.log('  web      manager@ronsco.local    / quality123');
 console.log('  web      auditor@customer.example / auditor123');
 console.log('  web      admin@ronsco.local      / admin123');
+
+await closeDb();

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 
@@ -10,7 +11,7 @@ process.env.EMAIL_PROVIDER = 'log';
 
 const { migrate } = await import('../src/migrate.ts');
 const { createApp } = await import('../src/app.ts');
-const { db } = await import('../src/db.ts');
+const { db, closeDb } = await import('../src/db.ts');
 const { hashSecret } = await import('../src/auth.ts');
 const { loadTemplateFiles, upsertTemplate } = await import('../src/templates/loader.ts');
 
@@ -18,26 +19,29 @@ await migrate();
 for (const def of await loadTemplateFiles()) await upsertTemplate(db(), def);
 
 async function makeUser(badge: string, name: string, pin: string, roles: string[]) {
-  const { rows } = await db().query<{ id: string }>(
-    `insert into app_user (badge, display_name, pin_hash) values ($1,$2,$3) returning id`,
-    [badge, name, hashSecret(pin)],
-  );
-  for (const role of roles) {
-    await db().query('insert into app_user_role (user_id, role) values ($1,$2)', [rows[0]!.id, role]);
-  }
-  return rows[0]!.id;
+  const user = await db().appUser.create({
+    data: { badge, displayName: name, pinHash: hashSecret(pin) },
+    select: { id: true },
+  });
+  await db().appUserRole.createMany({
+    data: roles.map((role) => ({ userId: user.id, role })),
+  });
+  return user.id;
 }
 
 await makeUser('OP-900', 'Test Operator', '1234', ['operator']);
 await makeUser('SUP-900', 'Test Supervisor', '4321', ['supervisor']);
 await makeUser('QA-900', 'Test Quality', '1111', ['quality']);
-await db().query(`insert into device (device_uid, label) values ('DEV-TEST', 'test tablet')`);
+await db().device.create({ data: { deviceUid: 'DEV-TEST', label: 'test tablet' } });
 
 const server = createApp().listen(0);
 const port = (server.address() as AddressInfo).port;
 const base = `http://127.0.0.1:${port}`;
 
-test.after(() => server.close());
+test.after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await closeDb();
+});
 
 async function api(path: string, init: RequestInit & { token?: string } = {}) {
   const { token, ...rest } = init;
@@ -289,26 +293,33 @@ test('a signed record exports as a PDF/A copy of both pages', async () => {
 });
 
 async function seedSheet(daysAgo: number, verdicts: ('acc' | 'rej' | null)[]) {
-  const template = await db().query<{ id: string }>('select id from inspection_template limit 1');
-  const { rows } = await db().query<{ id: string }>(
-    `insert into inspection_session (template_id, session_date, operator_initial, client_uid, status, submitted_at)
-     values ($1, current_date - $2::int, 'TT', gen_random_uuid(), 'submitted', now()) returning id`,
-    [template.rows[0]!.id, daysAgo],
-  );
-  const id = rows[0]!.id;
-  for (let index = 0; index < verdicts.length; index += 1) {
-    await db().query(
-      `insert into session_unit (session_id, column_no, position, role, serial, verdict)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [
-        id,
-        Math.floor(index / 10) + 1,
-        (index % 10) + 1,
-        index % 10 === 0 ? 'full_check' : 'follower',
-        `TT-${daysAgo}-${index}`,
-        verdicts[index] ?? null,
-      ],
-    );
+  const template = await db().inspectionTemplate.findFirst({ select: { id: true } });
+  const day = new Date();
+  day.setUTCHours(0, 0, 0, 0);
+  day.setUTCDate(day.getUTCDate() - daysAgo);
+  const session = await db().inspectionSession.create({
+    data: {
+      templateId: template!.id,
+      sessionDate: day,
+      operatorInitial: 'TT',
+      clientUid: randomUUID(),
+      status: 'submitted',
+      submittedAt: new Date(),
+    },
+    select: { id: true },
+  });
+  const id = session.id;
+  if (verdicts.length) {
+    await db().sessionUnit.createMany({
+      data: verdicts.map((verdict, index) => ({
+        sessionId: id,
+        columnNo: Math.floor(index / 10) + 1,
+        position: (index % 10) + 1,
+        role: index % 10 === 0 ? 'full_check' : 'follower',
+        serial: `TT-${daysAgo}-${index}`,
+        verdict: verdict ?? null,
+      })),
+    });
   }
   return id;
 }
@@ -383,8 +394,8 @@ const adminId = await makeUser('ADM-900', 'Test Admin', '9999', ['admin']);
 const adminToken = await loginPin('ADM-900', '9999');
 
 async function userIdByBadge(badge: string): Promise<string> {
-  const { rows } = await db().query<{ id: string }>('select id from app_user where badge = $1', [badge]);
-  return rows[0]!.id;
+  const user = await db().appUser.findUnique({ where: { badge }, select: { id: true } });
+  return user!.id;
 }
 
 test('administration is open only to an administrator', async () => {
@@ -462,9 +473,9 @@ test('an invitation creates an account with exactly the roles it names', async (
   assert.deepEqual(pending.body.invitations[0].roles, ['quality_engineer']);
 
   // Only a hash is at rest: the stored value cannot be turned back into a link.
-  const stored = await db().query<{ token_hash: string }>('select token_hash from user_invitation');
-  assert.notEqual(stored.rows[0]!.token_hash, token);
-  assert.equal(stored.rows[0]!.token_hash.length, 64);
+  const stored = await db().userInvitation.findFirst({ select: { tokenHash: true } });
+  assert.notEqual(stored!.tokenHash, token);
+  assert.equal(stored!.tokenHash.length, 64);
 
   const preview = await api(`/api/auth/invitation/${token}`);
   assert.equal(preview.status, 200);
@@ -666,10 +677,11 @@ test('an administrator cannot lock the shop out of itself', async () => {
   assert.equal(deactivate.status, 400);
 
   // A floor PIN without a badge would be unusable, so it is refused.
-  const pinless = await db().query<{ id: string }>(
-    `insert into app_user (email, display_name) values ('pinless@ronsco.local', 'Pinless Person') returning id`,
-  );
-  const pinWithoutBadge = await api(`/api/admin/users/${pinless.rows[0]!.id}`, {
+  const pinless = await db().appUser.create({
+    data: { email: 'pinless@ronsco.local', displayName: 'Pinless Person' },
+    select: { id: true },
+  });
+  const pinWithoutBadge = await api(`/api/admin/users/${pinless.id}`, {
     method: 'PATCH',
     token: adminToken,
     body: JSON.stringify({ pin: '1234' }),
@@ -958,4 +970,24 @@ test('the records list filters by opener, sign-off, rejects and date, and pages 
   const openers = await api('/api/sessions/openers', { token: adminToken });
   assert.equal(openers.status, 200, JSON.stringify(openers.body));
   assert.ok(openers.body.openers.some((row: any) => row.id === operatorId));
+});
+
+test('the records list keeps offset paging exact inside a page', async () => {
+  const all = await api('/api/sessions?limit=200&offset=0', { token: adminToken });
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.ok(all.body.total >= 3, `need at least three sheets, got ${all.body.total}`);
+  const allIds = all.body.sessions.map((row: any) => row.id);
+
+  for (const [offset, limit] of [[1, 2], [2, 2], [3, 2]] as const) {
+    const page = await api(`/api/sessions?limit=${limit}&offset=${offset}`, { token: adminToken });
+    assert.equal(page.status, 200, JSON.stringify(page.body));
+    assert.equal(page.body.offset, offset);
+    assert.equal(page.body.limit, limit);
+    assert.equal(page.body.total, all.body.total);
+    assert.deepEqual(
+      page.body.sessions.map((row: any) => row.id),
+      allIds.slice(offset, offset + limit),
+      `offset ${offset} limit ${limit}`,
+    );
+  }
 });

@@ -1,4 +1,5 @@
-import type { Queryable } from './db.ts';
+import type { Db } from './db.ts';
+import type { Prisma } from './generated/prisma/client.ts';
 
 /**
  * One append-only trail for everything that matters: sheets, and the people
@@ -6,16 +7,20 @@ import type { Queryable } from './db.ts';
  * the entry still reads correctly after an account is disabled.
  */
 export async function recordEvent(
-  database: Queryable,
+  database: Db,
   entity: string,
   entityId: string,
   action: string,
   actor: string | undefined,
   payload?: unknown,
 ): Promise<void> {
-  await database.query(
-    `insert into record_event (entity, entity_id, action, actor, payload)
-     values ($1, $2, $3, $4, $5)`,
-    [entity, entityId, action, actor ?? null, payload === undefined ? null : JSON.stringify(payload)],
-  );
+  await database.recordEvent.create({
+    data: {
+      entity,
+      entityId,
+      action,
+      actor: actor ?? null,
+      payload: payload === undefined ? undefined : (payload as Prisma.InputJsonValue),
+    },
+  });
 }

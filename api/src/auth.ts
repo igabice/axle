@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { config } from './config.ts';
-import { db, type Queryable } from './db.ts';
+import { db, type Db } from './db.ts';
 import type { PermissionKey } from './permissions.ts';
 import type { UserRole } from './templates/types.ts';
 
@@ -39,7 +39,7 @@ export function hashInviteToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function verifySecret(secret: string, stored: string | null): boolean {
+export function verifySecret(secret: string, stored: string | null | undefined): boolean {
   if (!stored) return false;
   const [algorithm, salt, key] = stored.split('$');
   if (algorithm !== 'scrypt' || !salt || !key) return false;
@@ -104,11 +104,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
   try {
-    const { rows } = await db().query<{ is_active: boolean }>(
-      'select is_active from app_user where id = $1',
-      [user.id],
-    );
-    if (!rows[0] || !rows[0].is_active) {
+    const row = await db().appUser.findUnique({
+      where: { id: user.id },
+      select: { isActive: true },
+    });
+    if (!row || !row.isActive) {
       res.status(401).json({ error: 'this account is no longer active' });
       return;
     }
@@ -126,16 +126,22 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
  * The token carries roles, not permissions, so a role edited in the admin
  * screen takes effect on the next request rather than on the next sign-in.
  */
-export async function permissionsOf(userId: string, database: Queryable = db()): Promise<string[]> {
-  const { rows } = await database.query<{ permission_key: string }>(
-    `select distinct p.permission_key
-       from app_user_role r
-       join app_user u on u.id = r.user_id
-       join app_role_permission p on p.role_key = r.role
-      where r.user_id = $1 and u.is_active`,
-    [userId],
-  );
-  return rows.map((row) => row.permission_key);
+export async function permissionsOf(userId: string, database: Db = db()): Promise<string[]> {
+  const rows = await database.appRolePermission.findMany({
+    where: {
+      roleRef: {
+        userRoles: {
+          some: {
+            userId,
+            user: { isActive: true },
+          },
+        },
+      },
+    },
+    select: { permissionKey: true },
+    distinct: ['permissionKey'],
+  });
+  return rows.map((row) => row.permissionKey);
 }
 
 /**
