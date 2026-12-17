@@ -42,7 +42,7 @@ export default function Login() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-head">
-          <div className="brand-name">Axle QA</div>
+          <div className="brand-name">Axle Manager</div>
           <div className="brand-sub">Quality records · QAF 7.1</div>
         </div>
 
@@ -100,7 +100,7 @@ export default function Login() {
         </div>
 
         <p className="login-foot">
-          New to the app? <Link to="/about">About Axle QA</Link>
+          New to the app? <Link to="/about">About Axle Manager</Link>
         </p>
       </div>
     </div>

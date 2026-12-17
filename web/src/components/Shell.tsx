@@ -47,7 +47,7 @@ export default function Shell() {
             QA
           </span>
           <div>
-            <div className="brand-name">Axle QA</div>
+            <div className="brand-name">Axle Manager</div>
             <div className="brand-sub">Quality records · QAF 7.1</div>
           </div>
         </NavLink>

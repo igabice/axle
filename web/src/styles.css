@@ -350,6 +350,40 @@ a:hover {
   outline-offset: -1px;
 }
 
+.field textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  border: 1px solid var(--rule-strong);
+  background: #fff;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  border-radius: var(--radius);
+}
+
+.field textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.comment-field {
+  margin-top: 14px;
+}
+
+.unit-comment {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.unit-comment p {
+  margin-top: 3px;
+  white-space: pre-wrap;
+}
+
 /* ---------- login ---------- */
 
 .login-page {

@@ -14,6 +14,8 @@ interface QuickForm {
   serial: string;
   /** One pass/fail per summarised characteristic. */
   checks: Record<number, boolean>;
+  /** Optional note for this axle. */
+  comment: string;
 }
 
 export default function RecordSheet({ state }: { state: RecordState }) {
@@ -45,7 +47,9 @@ export default function RecordSheet({ state }: { state: RecordState }) {
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
 
-  const quickForm = useForm<QuickForm>({ defaultValues: { serial: '', checks: {} } });
+  const quickForm = useForm<QuickForm>({
+    defaultValues: { serial: '', checks: {}, comment: '' },
+  });
   const quickValues = quickForm.watch();
   const quickChecks = quickValues.checks ?? {};
 
@@ -198,6 +202,7 @@ export default function RecordSheet({ state }: { state: RecordState }) {
           passed: quickForm.getValues('checks')[characteristic.no] ?? true,
         })),
         verdict: summary,
+        comment: (quickForm.getValues('comment') ?? '').trim(),
       });
       closeQuick();
       await reload();
@@ -502,6 +507,25 @@ export default function RecordSheet({ state }: { state: RecordState }) {
                     />
                   </div>
                 ))}
+                <label className="field comment-field">
+                  <span>Comment (optional)</span>
+                  <Controller
+                    control={quickForm.control}
+                    name="comment"
+                    render={({ field }) => (
+                      <textarea
+                        ref={field.ref}
+                        name={field.name}
+                        value={typeof field.value === 'string' ? field.value : ''}
+                        onBlur={field.onBlur}
+                        onChange={field.onChange}
+                        rows={3}
+                        maxLength={500}
+                        placeholder="Add a comment for this axle"
+                      />
+                    )}
+                  />
+                </label>
                 <p className="hint small">
                   ACC accepts the axle as within summarised accuracy. REJ sends it to quarantine.
                 </p>

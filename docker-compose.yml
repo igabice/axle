@@ -1,4 +1,4 @@
-# Axle QA — API, web and Postgres.
+# Axle Manager — API, web and Postgres.
 #
 #   docker compose up --build
 #   web  http://127.0.0.1:8080   (nginx serves the built app and proxies /api)
@@ -41,7 +41,7 @@ services:
       APP_URL: ${APP_URL:-http://127.0.0.1:8080}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-Axle QA <onboarding@resend.dev>}
+      EMAIL_FROM: ${EMAIL_FROM:-Axle Manager <onboarding@resend.dev>}
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:

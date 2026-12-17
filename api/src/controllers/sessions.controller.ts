@@ -62,6 +62,13 @@ const readingsSchema = Joi.object({
   checks: Joi.array().items(checkItemSchema).default([]),
   enteredAtDevice: Joi.string().allow(null),
   verdict: choice('verdict', ['acc', 'rej']),
+  comment: Joi.string()
+    .max(500)
+    .allow('', null)
+    .messages({
+      'string.base': 'comment must be text',
+      'string.max': 'comment must be 500 characters or fewer',
+    }),
 })
   .unknown(true)
   .custom((value, helpers) => {
@@ -166,6 +173,7 @@ interface ReadingsBody {
   checks: CheckInput[];
   enteredAtDevice?: string | null;
   verdict?: 'acc' | 'rej';
+  comment?: string | null;
 }
 
 interface SessionListQuery {
@@ -332,6 +340,7 @@ async function loadRecord(id: string, database: Db = db()) {
       serial: unit.serial,
       verdict: unit.verdict as 'acc' | 'rej' | null,
       serialRecordedOn: unit.serialRecordedOn,
+      comment: unit.comment,
       due: unit.dueSnapshot as unknown as DueSet | null,
       readings: unit.measurements.map(mapReading),
     })),
@@ -516,6 +525,7 @@ export async function recordReadings(req: Request, res: Response) {
   const body = validate<ReadingsBody>(readingsSchema, req.body ?? {});
   const readings = body.readings;
   const checks = body.checks;
+  const comment = body.comment === undefined ? undefined : (body.comment?.trim() || null);
   const deviceTime = typeof body.enteredAtDevice === 'string' ? new Date(body.enteredAtDevice) : null;
 
   const write = async (
@@ -644,7 +654,10 @@ export async function recordReadings(req: Request, res: Response) {
     verdict = anyFailed ? 'rej' : 'acc';
   }
 
-  await database.sessionUnit.update({ where: { id: unit.id }, data: { verdict } });
+  await database.sessionUnit.update({
+    where: { id: unit.id },
+    data: comment === undefined ? { verdict } : { verdict, comment },
+  });
 
   res.json({
     unit: {

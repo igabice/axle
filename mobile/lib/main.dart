@@ -1,46 +1,36 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import 'app_state.dart';
-import 'screens/login_screen.dart';
-import 'screens/sheet_screen.dart';
-import 'theme.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app.dart';
+import 'controllers/auth_controller.dart';
+import 'controllers/sheet_controller.dart';
+import 'core/api/api_client.dart';
+import 'core/services/barcode_scanner_service.dart';
+import 'data/services/write_queue.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final state = await AppState.bootstrap();
-  runApp(AxleQaApp(state: state));
-}
 
-class AxleQaApp extends StatelessWidget {
-  const AxleQaApp({super.key, required this.state});
+  final prefs = await SharedPreferences.getInstance();
+  Get.put<SharedPreferences>(prefs, permanent: true);
+  final queue = WriteQueue(prefs);
+  final api = ApiClient();
 
-  final AppState state;
+  Get.put<ApiClient>(api, permanent: true);
+  Get.put<WriteQueue>(queue, permanent: true);
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Axle QA',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: AnimatedBuilder(
-        animation: state,
-        builder: (context, _) {
-          if (state.initialising) return const _Splash();
-          if (!state.signedIn) return LoginScreen(state: state);
-          return SheetScreen(state: state);
-        },
-      ),
-    );
-  }
-}
+  final sheet = SheetController(api: api, prefs: prefs, queue: queue);
+  Get.put<SheetController>(sheet, permanent: true);
 
-class _Splash extends StatelessWidget {
-  const _Splash();
+  final auth = AuthController(api: api, prefs: prefs, sheet: sheet);
+  Get.put<AuthController>(auth, permanent: true);
 
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
-    );
-  }
+  unawaited(auth.bootstrap());
+  unawaited(sheet.restore());
+
+  runApp(const AxleManagerApp());
+  unawaited(BarcodeScannerService.instance.initialize());
 }

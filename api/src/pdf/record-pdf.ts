@@ -54,6 +54,7 @@ export interface PdfUnit {
   role: 'full_check' | 'follower';
   serial: string | null;
   verdict: 'acc' | 'rej' | null;
+  comment?: string | null;
   due: DueSet | null;
   readings: PdfReading[];
 }
@@ -720,9 +721,106 @@ function drawRegister(page: PDFPage, x: number, top: number, width: number, inpu
 }
 
 // ---------------------------------------------------------------------------
-// Entry point
+// Axle comments
 // ---------------------------------------------------------------------------
 
+function drawCommentsPageHeading(
+  page: PDFPage,
+  margin: number,
+  top: number,
+  width: number,
+  continued: boolean,
+) {
+  text(
+    page,
+    chromeFonts.bold,
+    continued ? 'Axle comments (continued)' : 'Axle comments',
+    margin,
+    top,
+    9,
+    ink,
+  );
+  textRight(
+    page,
+    chromeFonts.regular,
+    'Comments recorded against each axle',
+    margin + width,
+    top + 1,
+    6,
+    muted,
+  );
+  hrule(page, margin, top + 12, width, accent, 0.7);
+}
+
+/**
+ * Full comments for every axle that has one. The register has one short row per
+ * axle, so comments get their own pages with wrapping instead of being cut off.
+ */
+function drawCommentPages(
+  document: PDFDocument,
+  input: RecordPdfInput,
+  pages: PDFPage[],
+  pageLabels: string[],
+) {
+  const lotSize = input.template.sampling.lotSize;
+  const commented = input.units
+    .filter((unit) => unit.comment?.trim())
+    .sort((a, b) => a.column - b.column || a.position - b.position);
+  if (!commented.length) return;
+
+  const margin = 40;
+  const width = LETTER.width - margin * 2;
+  const bodyTop = CONTENT_TOP;
+  const bodyBottom = LETTER.height - 50;
+  let page: PDFPage | null = null;
+  let top = bodyTop;
+
+  const startPage = (continued: boolean) => {
+    page = document.addPage([LETTER.width, LETTER.height]);
+    pages.push(page);
+    pageLabels.push('axle comments');
+    drawCommentsPageHeading(page, margin, bodyTop, width, continued);
+    top = bodyTop + 22;
+  };
+
+  for (const unit of commented) {
+    const comment = unit.comment!.trim().replace(/\r\n/g, '\n');
+    const lines = comment
+      .split('\n')
+      .flatMap((paragraph) => (paragraph.trim() ? wrap(chromeFonts.regular, paragraph, 7.4, width) : ['']));
+    const blockHeight = 22 + lines.length * 10 + 8;
+
+    if (!page || top + blockHeight > bodyBottom) startPage(page !== null);
+    const current = page!;
+
+    text(
+      current,
+      chromeFonts.bold,
+      `GROUP ${unit.column} · AXLE ${unit.position} OF ${lotSize} · ${
+        unit.role === 'full_check' ? 'FULL CHECK' : 'FOLLOWER'
+      }`,
+      margin,
+      top,
+      6.2,
+      accent,
+    );
+    if (unit.verdict) {
+      const label = unit.verdict === 'acc' ? 'ACC' : 'REJ';
+      const color = unit.verdict === 'acc' ? accent : bad;
+      const boxWidth = 24;
+      rect(current, margin + width - boxWidth, top - 1, boxWidth, 10, { border: color, borderWidth: 0.7 });
+      textCenter(current, chromeFonts.bold, label, margin + width - boxWidth, boxWidth, top, 5.8, color);
+    }
+    text(current, chromeFonts.bold, unit.serial ?? '—', margin, top + 8, 8.8, ink);
+    lineBlock(current, chromeFonts.regular, lines, margin, top + 21, 7.4, 10, ink);
+    top += blockHeight;
+    hrule(current, margin, top - 5, width, rgb(0.9, 0.91, 0.93), 0.4);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
 export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array> {
   const { regular, bold, icc } = await assets();
   const document = await PDFDocument.create();
@@ -744,10 +842,12 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
 
   const measurementPages = Math.max(1, Math.ceil(fullChecks.length / 3));
   const pages: PDFPage[] = [];
+  const pageLabels: string[] = [];
 
   for (let index = 0; index < measurementPages; index += 1) {
     const page = document.addPage([LANDSCAPE.width, LANDSCAPE.height]);
     pages.push(page);
+    pageLabels.push('measurement record');
 
     const margin = 34;
     const width = LANDSCAPE.width - margin * 2;
@@ -791,6 +891,7 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
 
   const register = document.addPage([LETTER.width, LETTER.height]);
   pages.push(register);
+  pageLabels.push('traceability register and sign-off');
 
   const margin = 40;
   const width = LETTER.width - margin * 2;
@@ -934,15 +1035,12 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
   ].join('');
   lineBlock(register, font, wrapFit(font, control, 5.4, width, 3), margin, top, 5.4, 6.8, muted);
 
+  // --- comments pages (full text for each commented axle) -------------------
+  drawCommentPages(document, input, pages, pageLabels);
+
   // --- chrome (needs the final page count) ---------------------------------
   pages.forEach((page, index) => {
-    drawChrome(
-      page,
-      index,
-      pages.length,
-      input,
-      index === pages.length - 1 ? 'register and sign-off' : 'measurement record',
-    );
+    drawChrome(page, index, pages.length, input, pageLabels[index]!);
   });
 
   // --- identification, metadata and PDF/A furniture ------------------------
@@ -952,8 +1050,8 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
   document.setTitle(title);
   document.setSubject(subject);
   document.setAuthor('Ronsco Inc.');
-  document.setCreator('axle-qa API');
-  document.setProducer('axle-qa API (PDF/A-2b)');
+  document.setCreator('Axle Manager API');
+  document.setProducer('Axle Manager API (PDF/A-2b)');
   document.setKeywords([
     input.template.documentNumber,
     input.session.id,
@@ -965,7 +1063,7 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
 
   const created = input.generatedAt.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const xmp = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
-<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="axle-qa">
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="axle-manager">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">
    <pdfaid:part>2</pdfaid:part>
@@ -979,10 +1077,10 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
   <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">
    <xmp:CreateDate>${created}</xmp:CreateDate>
    <xmp:ModifyDate>${created}</xmp:ModifyDate>
-   <xmp:CreatorTool>axle-qa API</xmp:CreatorTool>
+   <xmp:CreatorTool>Axle Manager API</xmp:CreatorTool>
   </rdf:Description>
   <rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">
-   <pdf:Producer>axle-qa API (PDF/A-2b)</pdf:Producer>
+   <pdf:Producer>Axle Manager API (PDF/A-2b)</pdf:Producer>
   </rdf:Description>
  </rdf:RDF>
 </x:xmpmeta>

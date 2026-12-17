@@ -27,7 +27,7 @@ export function createApp() {
   });
 
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'axle-qa-api', time: new Date().toISOString() });
+    res.json({ ok: true, service: 'axle-manager-api', time: new Date().toISOString() });
   });
 
   app.use('/api/auth', authRouter);

@@ -1,4 +1,4 @@
-// Axle QA schema.
+// Axle Manager schema.
 //
 // The table and column names are mapped to the names the database already
 // uses, so Prisma Migrate and the API read the same Postgres schema that the
@@ -195,6 +195,7 @@ model SessionUnit {
   serial           String?
   serialRecordedOn String? @map("serial_recorded_on")
   verdict          String?
+  comment          String?
   dueSnapshot      Json?   @map("due_snapshot")
 
   session         InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction)

@@ -33,15 +33,15 @@ export function renderInvitationEmail(input: InvitationEmailInput): RenderedEmai
   const invitedBy = input.invitedBy?.trim();
   const greeting = input.name.trim() ? `Hello ${input.name.trim()},` : 'Hello,';
 
-  const subject = 'Your Axle QA invitation';
+  const subject = 'Your Axle Manager invitation';
   const preheader = `Set a password and sign in. The link expires ${expiry}.`;
 
   const body = [
     paragraph(greeting),
     paragraph(
       invitedBy
-        ? `${invitedBy} invited you to Axle QA, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`
-        : `You have been invited to Axle QA, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`,
+        ? `${invitedBy} invited you to Axle Manager, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`
+        : `You have been invited to Axle Manager, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`,
     ),
     paragraph(`Your access is: ${roles}.`),
     button('Set your password', input.acceptUrl),
@@ -55,7 +55,7 @@ export function renderInvitationEmail(input: InvitationEmailInput): RenderedEmai
 
   const html = emailLayout({
     preheader,
-    heading: 'You are invited to Axle QA',
+    heading: 'You are invited to Axle Manager',
     body,
     footer: `This invitation was created for ${input.email} by a Ronsco administrator. If it is not for you, ignore it — the link expires ${expiry} and nothing is created.`,
   });
@@ -64,8 +64,8 @@ export function renderInvitationEmail(input: InvitationEmailInput): RenderedEmai
     greeting,
     '',
     invitedBy
-      ? `${invitedBy} invited you to Axle QA, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`
-      : `You have been invited to Axle QA, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`,
+      ? `${invitedBy} invited you to Axle Manager, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`
+      : `You have been invited to Axle Manager, Ronsco Inc.'s record system for the QAF 7.1-A31 axle inspection sheet.`,
     '',
     `Your access is: ${roles}.`,
     '',

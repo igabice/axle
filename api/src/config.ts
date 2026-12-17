@@ -28,7 +28,7 @@ export const config = {
   email: {
     /** `resend` or `log`. Defaults to Resend once a key exists. */
     provider: process.env.EMAIL_PROVIDER ?? (process.env.RESEND_API_KEY ? 'resend' : 'log'),
-    from: process.env.EMAIL_FROM ?? 'Axle QA <onboarding@resend.dev>',
+    from: process.env.EMAIL_FROM ?? 'Axle Manager <onboarding@resend.dev>',
     replyTo: process.env.EMAIL_REPLY_TO || undefined,
     resendApiKey: process.env.RESEND_API_KEY || undefined,
   },

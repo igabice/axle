@@ -9,6 +9,8 @@ export interface EntryForm {
   /** One pass/fail per characteristic that has no measurement. */
   checks: Record<string, boolean>;
   verdict: EndVerdict;
+  /** Optional note for this axle. */
+  comment: string;
 }
 
 export interface ReadingInput {
@@ -28,10 +30,11 @@ export type SaveBody = {
   readings: ReadingInput[];
   checks: CheckInput[];
   verdict?: EndVerdict;
+  comment?: string;
 };
 
 export function emptyEntry(): EntryForm {
-  return { measures: {}, checks: {}, verdict: 'acc' };
+  return { measures: {}, checks: {}, verdict: 'acc', comment: '' };
 }
 
 /** Fills the form from the readings already stored on an axle. */
@@ -69,6 +72,7 @@ export function entryFromUnit(unit: Unit): EntryForm {
   }
 
   entry.verdict = unit.verdict ?? 'acc';
+  entry.comment = unit.comment ?? '';
   return entry;
 }
 
@@ -112,7 +116,11 @@ export function buildSaveBody(
 
   if (!readings.length && !checks.length) return null;
 
-  const body: SaveBody = { readings, checks };
+  const body: SaveBody = {
+    readings,
+    checks,
+    comment: form.comment.trim(),
+  };
   if (role === 'follower') body.verdict = form.verdict;
   return body;
 }

@@ -106,17 +106,27 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const row = await db().appUser.findUnique({
       where: { id: user.id },
-      select: { isActive: true },
+      select: {
+        isActive: true,
+        displayName: true,
+        userRoles: { select: { role: true } },
+      },
     });
     if (!row || !row.isActive) {
       res.status(401).json({ error: 'this account is no longer active' });
       return;
     }
+    // Roles are read on every request too, so a role change made in the admin
+    // screen takes effect on the next request rather than on the next sign-in.
+    req.user = {
+      id: user.id,
+      name: row.displayName,
+      roles: row.userRoles.map((entry) => entry.role as UserRole),
+    };
   } catch (error) {
     next(error);
     return;
   }
-  req.user = user;
   next();
 }
 

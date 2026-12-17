@@ -157,7 +157,7 @@ export default function About() {
             QA
           </span>
           <span>
-            <span className="brand-name">Axle QA</span>
+            <span className="brand-name">Axle Manager</span>
             <span className="brand-sub">Quality records · QAF 7.1</span>
           </span>
         </Link>
@@ -175,7 +175,7 @@ export default function About() {
             </p>
             <h1>Axle inspection records, held as data</h1>
             <p className="about-lede">
-              Axle QA replaces the paper axle inspection sheet at Ronsco. Operators record the
+              Axle Manager replaces the paper axle inspection sheet at Ronsco. Operators record the
               measurements on a tablet at the machine. The app judges each value, keeps the shift
               record safe, and gives supervisors, quality and customers one place to review and sign
               it.

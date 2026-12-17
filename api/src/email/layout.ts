@@ -78,7 +78,7 @@ export function emailLayout({ preheader, heading, body, footer }: EmailLayoutInp
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e0d8;border-top:3px solid #1f2a24">
         <tr>
           <td style="padding:24px 28px 0">
-            <p style="margin:0 0 18px;font-family:Helvetica,Arial,sans-serif;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#6b6b63">Ronsco Inc. · Axle QA</p>
+            <p style="margin:0 0 18px;font-family:Helvetica,Arial,sans-serif;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#6b6b63">Ronsco Inc. · Axle Manager</p>
             <h1 style="margin:0 0 18px;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.25;font-weight:600;color:#1f2a24">${escapeHtml(heading)}</h1>
           </td>
         </tr>

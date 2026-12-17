@@ -358,6 +358,11 @@ function UnitDetail({ unit }: { unit: Unit }) {
         </ul>
       )}
 
+      <div className="unit-comment">
+        <div className="hint small">Comment</div>
+        <p>{unit.comment?.trim() ? unit.comment : '—'}</p>
+      </div>
+
       {characteristics.length === 0 ? (
         <p className="hint">No characteristic definition is stored on this unit.</p>
       ) : (

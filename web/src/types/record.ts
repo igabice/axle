@@ -66,6 +66,7 @@ export interface Unit {
   serial: string | null;
   verdict: Verdict;
   serialRecordedOn: string | null;
+  comment: string | null;
   due: DueSet | null;
   readings: Reading[];
 }

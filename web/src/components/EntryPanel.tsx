@@ -319,6 +319,26 @@ export default function EntryPanel({
         </div>
       )}
 
+      <label className="field comment-field">
+        <span>Comment (optional)</span>
+        <Controller
+          control={control}
+          name="comment"
+          render={({ field }) => (
+            <textarea
+              ref={field.ref}
+              name={field.name}
+              value={typeof field.value === 'string' ? field.value : ''}
+              onBlur={field.onBlur}
+              onChange={field.onChange}
+              rows={3}
+              maxLength={500}
+              placeholder="Add a comment for this axle"
+            />
+          )}
+        />
+      </label>
+
       {saveError && (
         <p className="error" role="alert">
           {saveError}

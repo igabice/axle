@@ -18,7 +18,7 @@ test('the invitation email carries one link and escapes what people typed', () =
     expiresAt: '2026-12-14T12:00:00.000Z',
   });
 
-  assert.equal(rendered.subject, 'Your Axle QA invitation');
+  assert.equal(rendered.subject, 'Your Axle Manager invitation');
   assert.ok(rendered.html.startsWith('<!doctype html>'));
   assert.ok(rendered.html.includes('https://qa.ronsco.example/invite/tok_en-1'));
   assert.ok(rendered.html.includes('Jordan &lt;Reyes&gt;'));
@@ -76,7 +76,7 @@ test('the Resend provider posts the message and returns the provider id', async 
     const delivery = await createResendProvider('re_test').send(
       {
         to: 'jordan@ronsco.local',
-        subject: 'Your Axle QA invitation',
+        subject: 'Your Axle Manager invitation',
         html: '<p>hi</p>',
         text: 'hi',
         replyTo: 'qa@ronsco.local',
@@ -96,7 +96,7 @@ test('the Resend provider posts the message and returns the provider id', async 
     assert.deepEqual(body.to, ['jordan@ronsco.local']);
     assert.equal(body.from, 'Ronsco QA <qa@ronsco.local>');
     assert.equal(body.reply_to, 'qa@ronsco.local');
-    assert.equal(body.subject, 'Your Axle QA invitation');
+    assert.equal(body.subject, 'Your Axle Manager invitation');
     assert.equal(body.html, '<p>hi</p>');
     assert.equal(body.text, 'hi');
   } finally {
