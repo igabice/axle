@@ -1,6 +1,11 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { formatDate, formatDateTime } from '../format';
-import { useOpeners, useSessionList } from '../hooks/useRecords';
+import { request } from '../../api';
+import { useAuth } from '../../auth';
+import VoidSheetDialog from '../../components/VoidSheetDialog';
+import { formatDate, formatDateTime } from '../../format';
+import { useOpeners, useSessionList } from '../../hooks/useRecords';
+import type { QueueRow } from '../../types';
 
 const PAGE_SIZE = 25;
 
@@ -29,8 +34,12 @@ export default function Records() {
   const pageNumber = Math.max(Number(search.get('page') ?? 1) || 1, 1);
   const filtered = Boolean(user || status || rejects || from || to);
 
+  const { can } = useAuth();
+  const canVoid = can('sheets.void');
+  const [voidFor, setVoidFor] = useState<QueueRow | null>(null);
+
   const openers = useOpeners();
-  const { result, error, loading } = useSessionList({
+  const { result, error, loading, reload } = useSessionList({
     openedBy: user,
     status,
     rejects,
@@ -167,6 +176,7 @@ export default function Records() {
                   <th className="num">Rejects</th>
                   <th>Sign-off</th>
                   <th>Submitted</th>
+                  {canVoid && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -196,6 +206,20 @@ export default function Records() {
                       <span className={`pill ${row.status}`}>{row.status}</span>
                     </td>
                     <td className="muted">{formatDateTime(row.submitted_at)}</td>
+                    {canVoid && (
+                      <td className="actions">
+                        {(row.status === 'open' || row.status === 'submitted') && (
+                          <button
+                            type="button"
+                            className="button small"
+                            onClick={() => setVoidFor(row)}
+                            title="Void this sheet and keep it with the status void"
+                          >
+                            Void
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -229,6 +253,21 @@ export default function Records() {
             </div>
           </div>
         </>
+      )}
+
+      {voidFor && (
+        <VoidSheetDialog
+          title={voidFor.status === 'open' ? 'Discard this open sheet?' : 'Void this sheet?'}
+          onClose={() => setVoidFor(null)}
+          onVoid={async (reason) => {
+            await request(`/api/sessions/${voidFor.id}/void`, {
+              method: 'POST',
+              body: { reason },
+            });
+            setVoidFor(null);
+            reload();
+          }}
+        />
       )}
     </div>
   );

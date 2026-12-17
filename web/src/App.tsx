@@ -1,25 +1,32 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth';
 import Home from './components/Home';
 import RequireAuth from './components/RequireAuth';
 import Shell from './components/Shell';
 import About from './pages/About';
-import Login from './pages/Login';
-import Queue from './pages/Queue';
-import Lookup from './pages/Lookup';
-import RecordView from './pages/RecordView';
-import RecordStart from './pages/RecordStart';
-import RecordSheet from './pages/RecordSheet';
-import RecordAxle from './pages/RecordAxle';
-import Invite from './pages/Invite';
-import Users from './pages/Users';
-import UserDetail from './pages/UserDetail';
-import Records from './pages/Records';
-import Roles from './pages/Roles';
+import Login from './pages/auth/Login';
+import Queue from './pages/records/Queue';
+import Lookup from './pages/records/Lookup';
+import RecordStart from './pages/records/RecordStart';
+import RecordPage from './pages/records/RecordPage';
+import RecordAxle from './pages/records/RecordAxle';
+import Invite from './pages/auth/Invite';
+import Users from './pages/users/Users';
+import CreateUser from './pages/users/CreateUser';
+import ChangePassword from './pages/account/ChangePassword';
+import UserDetail from './pages/users/UserDetail';
+import Records from './pages/records/Records';
+import Roles from './pages/users/Roles';
 
 // Chart.js is only needed on the dashboard, so it is not in the main bundle.
 const InsightsPage = lazy(() => import('./pages/Insights'));
+
+/** Sends any old /record/... address to the matching /records/... one. */
+function LegacyRecordRedirect() {
+  const rest = useLocation().pathname.replace(/^\/record\/?/, '');
+  return <Navigate to={rest ? `/records/${rest}` : '/records/new'} replace />;
+}
 
 export default function App() {
   const { user } = useAuth();
@@ -38,12 +45,14 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="queue" element={<Queue />} />
         <Route path="records" element={<Records />} />
-        <Route path="records/:id" element={<RecordView />} />
-        <Route path="record" element={<RecordStart />} />
-        <Route path="record/:id" element={<RecordSheet />} />
-        <Route path="record/:id/axle" element={<RecordAxle />} />
-        <Route path="record/:id/axle/:unitId" element={<RecordAxle />} />
+        <Route path="records/new" element={<RecordStart />} />
+        <Route path="records/:id" element={<RecordPage />} />
+        <Route path="records/:id/axle" element={<RecordAxle />} />
+        <Route path="records/:id/axle/:unitId" element={<RecordAxle />} />
+        {/* Old links: /record/<id> is now /records/<id>, and /record is /records/new. */}
+        <Route path="record/*" element={<LegacyRecordRedirect />} />
         <Route path="lookup" element={<Lookup />} />
+        <Route path="account/password" element={<ChangePassword />} />
         <Route
           path="insights"
           element={
@@ -53,6 +62,7 @@ export default function App() {
           }
         />
         <Route path="users" element={<Users />} />
+        <Route path="users/new" element={<CreateUser />} />
         <Route path="users/:id" element={<UserDetail />} />
         <Route path="roles" element={<Roles />} />
         <Route path="*" element={<Navigate to="/" replace />} />

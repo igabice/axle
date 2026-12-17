@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ApiError, downloadRecordPdf } from '../api';
-import { useAuth } from '../auth';
-import { useAudit, useRecord } from '../hooks/useRecord';
+import { ApiError, downloadRecordPdf } from '../../api';
+import { useAuth } from '../../auth';
+import VoidSheetDialog from '../../components/VoidSheetDialog';
+import { useAudit } from '../../hooks/useRecord';
+import type { RecordState } from './RecordPage';
 import {
   formatDate,
   formatDateTime,
@@ -10,10 +12,10 @@ import {
   humanise,
   toleranceLabel,
   verdictLabel,
-} from '../format';
-import type { AuditEvent, DueCharacteristic, Reading, Signature, Unit } from '../types';
+} from '../../format';
+import type { AuditEvent, DueCharacteristic, Reading, Signature, Unit } from '../../types';
 
-export default function RecordView() {
+export default function RecordView({ state }: { state: RecordState }) {
   const { id } = useParams<{ id: string }>();
   const { can } = useAuth();
 
@@ -22,12 +24,14 @@ export default function RecordView() {
   const [busy, setBusy] = useState<'reviewed' | 'approved' | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [voiding, setVoiding] = useState(false);
 
   const canAudit = can('audit.read');
   const canSign = can('sheets.sign');
   const canExport = can('records.export');
+  const canVoid = can('sheets.void');
 
-  const { record, error, sign: signRecord } = useRecord(id, 'Could not load this record.');
+  const { record, sign: signRecord, voidSheet } = state;
   const { events: audit, reload: reloadAudit } = useAudit(id, canAudit);
 
   async function exportPdf() {
@@ -54,15 +58,6 @@ export default function RecordView() {
     } finally {
       setBusy(null);
     }
-  }
-
-  if (error) {
-    return (
-      <div className="page">
-        <p className="error" role="alert">{error}</p>
-        <Link to="/queue" className="row-link">Back to the review queue</Link>
-      </div>
-    );
   }
 
   if (!record) {
@@ -269,6 +264,24 @@ export default function RecordView() {
                 {signError}
               </p>
             )}
+
+            {canVoid && (session.status === 'open' || session.status === 'submitted') && (
+              <div className="panel-actions panel-actions-void">
+                <button
+                  type="button"
+                  className="button small"
+                  onClick={() => setVoiding(true)}
+                  title="Void this sheet and keep it with the status void"
+                >
+                  Void sheet
+                </button>
+                <p className="hint small">
+                  {session.status === 'open'
+                    ? 'Discard an open sheet started by mistake, with a reason.'
+                    : 'Withdraw a submitted sheet that should not count, with a reason.'}
+                </p>
+              </div>
+            )}
           </section>
 
           <SignatureTrail signatures={signatures} />
@@ -276,6 +289,18 @@ export default function RecordView() {
           {canAudit && audit && <AuditTrail events={audit} />}
         </aside>
       </div>
+
+      {voiding && (
+        <VoidSheetDialog
+          title={session.status === 'open' ? 'Discard this open sheet?' : 'Void this sheet?'}
+          onClose={() => setVoiding(false)}
+          onVoid={async (reason) => {
+            await voidSheet(reason);
+            await reloadAudit();
+            setVoiding(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -16,7 +16,8 @@ import {
   type ChartConfiguration,
   type ChartType,
 } from 'chart.js';
-import { formatDate } from '../format';
+import { Link } from 'react-router-dom';
+import { STALE_OPEN_HOURS, formatAge, formatDate, formatDateTime } from '../format';
 import { useInsights } from '../hooks/useInsights';
 import type { InsightGranularity, InsightTotals } from '../types';
 
@@ -207,6 +208,7 @@ export default function InsightsPage() {
   const currentRate = totals ? rate(totals.current) : null;
   const previousRate = totals ? rate(totals.previous) : null;
   const noun = granularity === 'day' ? 'day' : granularity === 'week' ? 'week' : 'month';
+  const staleCount = data ? data.open.sheets.filter((sheet) => sheet.stale).length : 0;
 
   return (
     <div className="page">
@@ -215,7 +217,8 @@ export default function InsightsPage() {
           <h1>Insights</h1>
           <p className="subtitle">
             Submitted and signed sheets, bucketed by {noun}, with the same bucket from the previous
-            window beside it. Open and void sheets are excluded from the counts.
+            window beside it. Open sheets are listed separately, and void sheets are excluded from
+            the counts.
           </p>
         </div>
         <div className="segmented" role="group" aria-label="Reporting period">
@@ -315,12 +318,86 @@ export default function InsightsPage() {
                 />
               )}
             </section>
+
+            <section className="chart-card wide">
+              <header className="chart-head">
+                <h2>
+                  Unsubmitted sheets <span className="hint">{data.open.total}</span>
+                </h2>
+                <span className="hint small">
+                  Open sheets on the floor, oldest first. Not counted above.
+                </span>
+              </header>
+              {staleCount > 0 && (
+                <div className="warn-box" role="status">
+                  <strong>
+                    {staleCount === 1
+                      ? `1 open sheet has waited more than ${STALE_OPEN_HOURS} hours.`
+                      : `${staleCount} open sheets have waited more than ${STALE_OPEN_HOURS} hours.`}
+                  </strong>
+                  <p>Submit them or discard them if they are no longer needed.</p>
+                </div>
+              )}
+              {data.open.sheets.length === 0 ? (
+                <p className="hint chart-empty">No sheet is waiting to be submitted.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Shift</th>
+                        <th>Opened by</th>
+                        <th className="num">Axles</th>
+                        <th className="num">Rejects</th>
+                        <th className="num">No verdict</th>
+                        <th>Started</th>
+                        <th>Open for</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.open.sheets.map((sheet) => (
+                        <tr key={sheet.id}>
+                          <td>
+                            <Link to={`/records/${sheet.id}`} className="row-link">
+                              {formatDate(sheet.sessionDate)}
+                            </Link>
+                          </td>
+                          <td className="capitalise">{sheet.shift ?? '—'}</td>
+                          <td>{sheet.openedBy ?? '—'}</td>
+                          <td className="num mono">{sheet.axles}</td>
+                          <td className="num mono">
+                            {sheet.rejects > 0 ? (
+                              <span className="pill rej">{sheet.rejects}</span>
+                            ) : (
+                              <span className="muted">0</span>
+                            )}
+                          </td>
+                          <td className="num mono">{sheet.undecided}</td>
+                          <td className="muted">{formatDateTime(sheet.startedAt)}</td>
+                          <td className="muted">
+                            {formatAge(sheet.startedAt)}{' '}
+                            {sheet.stale && <span className="pill stale">Stale</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {data.open.total > data.open.sheets.length && (
+                <p className="hint small">
+                  Showing the oldest {data.open.sheets.length} of {data.open.total} open sheets.
+                </p>
+              )}
+            </section>
           </div>
 
           <p className="hint small">
             {totals.current.signed} sheet(s) signed off in this window ·{' '}
-            {totals.current.voids} voided. The current {noun} is still in progress, so the last bar
-            is compared with a complete period. {loading ? 'Refreshing…' : ''}
+            {totals.current.voids} voided · {data.open.total} open (not submitted). The current{' '}
+            {noun} is still in progress, so the last bar is compared with a complete period.{' '}
+            {loading ? 'Refreshing…' : ''}
           </p>
         </>
       )}

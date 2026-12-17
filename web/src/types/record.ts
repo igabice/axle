@@ -150,10 +150,22 @@ export interface ScanUnit {
   serialRecordedOn: string | null;
 }
 
+export interface ScanPreviousSheet {
+  unitId: string;
+  sessionId: string;
+  sessionDate: string;
+  shift: string | null;
+  status: SessionStatus;
+  column: number;
+  position: number;
+  openedBy: string | null;
+}
+
 export interface ScanResult {
   unit: ScanUnit;
   due: DueSet;
   previousRecords: number;
+  previousSheets?: ScanPreviousSheet[];
 }
 
 export interface ReadingsResult {

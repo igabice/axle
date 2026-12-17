@@ -50,7 +50,7 @@ const ROLES: RoleEntry[] = [
     name: 'Quality',
     icon: BadgeCheck,
     access: 'Office',
-    work: 'Signs sheets as reviewed or approved, voids a sheet with a reason, and reads the audit trail.',
+    work: 'Signs sheets as reviewed or approved, voids a sheet with a reason, reads the audit trail, and manages people and their roles.',
   },
   {
     name: 'Quality engineer',

@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { formatDate, verdictLabel } from '../format';
-import { useLookup } from '../hooks/useLookup';
+import { formatDate, verdictLabel } from '../../format';
+import { useLookup } from '../../hooks/useLookup';
 
 interface LookupForm {
   serial: string;

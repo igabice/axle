@@ -31,6 +31,18 @@ interface VoidRow {
   voids: number;
 }
 
+interface OpenSheetRow {
+  id: string;
+  session_date: string;
+  shift: string | null;
+  started_at: string;
+  opened_by: string | null;
+  axles: number;
+  rejects: number;
+  undecided: number;
+  total: number;
+}
+
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -206,6 +218,25 @@ insightsRouter.get(
       target.voids = Number(row.voids);
     }
 
+    // Open sheets are work in progress: they sit outside the counts above and
+    // are listed instead, oldest first, so an unsubmitted shift is visible.
+    const openSheets = await db().query<OpenSheetRow & { stale: boolean }>(
+      `select s.id, s.session_date::text as session_date, s.shift, s.started_at,
+              u.display_name as opened_by,
+              (s.started_at < now() - interval '8 hours') as stale,
+              (count(*) over ())::int as total,
+              (select count(*)::int from session_unit x where x.session_id = s.id) as axles,
+              (select count(*)::int from session_unit x
+                where x.session_id = s.id and x.verdict = 'rej') as rejects,
+              (select count(*)::int from session_unit x
+                where x.session_id = s.id and x.verdict is null) as undecided
+         from inspection_session s
+         left join app_user u on u.id = s.opened_by
+        where s.status = 'open'
+        order by s.session_date, s.started_at
+        limit 25`,
+    );
+
     res.json({
       granularity,
       today: isoDate(today),
@@ -216,6 +247,21 @@ insightsRouter.get(
       },
       totals,
       buckets,
+      open: {
+        total: Number(openSheets.rows[0]?.total ?? 0),
+        limit: 25,
+        sheets: openSheets.rows.map((row) => ({
+          id: row.id,
+          sessionDate: row.session_date,
+          shift: row.shift,
+          openedBy: row.opened_by,
+          axles: Number(row.axles),
+          rejects: Number(row.rejects),
+          undecided: Number(row.undecided),
+          startedAt: row.started_at,
+          stale: Boolean(row.stale),
+        })),
+      },
     });
   },
 );

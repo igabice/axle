@@ -1,13 +1,13 @@
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { ApiError } from '../api';
-import { useAuth } from '../auth';
-import RoleChoices from '../components/RoleChoices';
-import { formatDate, formatDateTime } from '../format';
-import { useUsers } from '../hooks/useUsers';
-import type { AdminUser, CreatedInvitation, PendingInvitation, Role } from '../types';
-import { PIN_RULE, isValidPin } from '../validation';
+import { ApiError } from '../../api';
+import { useAuth } from '../../auth';
+import RoleChoices from '../../components/RoleChoices';
+import { formatDate, formatDateTime } from '../../format';
+import { useUsers } from '../../hooks/useUsers';
+import type { AdminUser, CreatedInvitation, PendingInvitation, Role } from '../../types';
+import { PIN_RULE, PASSWORD_MIN_LENGTH, isValidPin } from '../../validation';
 
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
@@ -35,6 +35,7 @@ export default function Users() {
     revoke: revokeInvitation,
     updateRoles,
     updatePin,
+    resetPassword,
     setActive: setAccountActive,
   } = useUsers();
 
@@ -44,15 +45,20 @@ export default function Users() {
   });
   const inviteValues = inviteForm.watch();
   const [busy, setBusy] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedInvitation | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [editing, setEditing] = useState<string | null>(null);
   const [pinFor, setPinFor] = useState<string | null>(null);
+  const [passwordFor, setPasswordFor] = useState<string | null>(null);
   const editForm = useForm<{ roles: Role[] }>({ defaultValues: { roles: [] } });
   const pinForm = useForm<{ pin: string }>({ defaultValues: { pin: '' } });
+  const passwordForm = useForm<{ password: string }>({ defaultValues: { password: '' } });
   const editRoles = editForm.watch('roles');
   const pinValue = pinForm.watch('pin');
+  const passwordValue = passwordForm.watch('password');
 
   const labels = useMemo(() => new Map(roles.map((entry) => [entry.key, entry.label])), [roles]);
   const label = useCallback(
@@ -62,7 +68,7 @@ export default function Users() {
 
   const invite = inviteForm.handleSubmit(async (values) => {
     setBusy(true);
-    setError(null);
+    setInviteError(null);
     setCopied(false);
     try {
       const result = await createInvitation({
@@ -74,11 +80,26 @@ export default function Users() {
       setCreated(result);
       inviteForm.reset();
     } catch (err) {
-      setError(message(err));
+      setInviteError(message(err));
     } finally {
       setBusy(false);
     }
   });
+
+  function openInvite() {
+    setInviteOpen(true);
+    setInviteError(null);
+    setCreated(null);
+    setCopied(false);
+  }
+
+  function closeInvite() {
+    setInviteOpen(false);
+    setInviteError(null);
+    setCreated(null);
+    setCopied(false);
+    inviteForm.reset();
+  }
 
   async function revoke(invitation: PendingInvitation) {
     setError(null);
@@ -112,6 +133,18 @@ export default function Users() {
     }
   });
 
+  const savePassword = passwordForm.handleSubmit(async (values) => {
+    if (!passwordFor) return;
+    setError(null);
+    try {
+      await resetPassword(passwordFor, values.password);
+      setPasswordFor(null);
+      passwordForm.reset();
+    } catch (err) {
+      setError(message(err));
+    }
+  });
+
   async function toggleActive(account: AdminUser) {
     setError(null);
     try {
@@ -136,11 +169,14 @@ export default function Users() {
         <div>
           <h1>Users and access</h1>
           <p className="subtitle">
-            Everyone who can open, sign or read a record. An invitation creates the account — the
-            person chooses their own password, and no password is ever shared.
+            Everyone who can open, sign or read a record. Invite someone to choose their own
+            password, or create an account directly with an office password or a floor PIN.
           </p>
         </div>
         <div className="page-actions">
+          <button type="button" className="button primary" onClick={openInvite}>
+            Invite someone
+          </button>
           <button type="button" className="button" onClick={() => void reload()} disabled={busy}>
             Refresh
           </button>
@@ -153,90 +189,17 @@ export default function Users() {
         </p>
       )}
 
-      <section className="panel">
-        <h2>Invite someone</h2>
-        <form className="invite-form" onSubmit={(event) => void invite(event)}>
-          <label className="field">
-            <span>Full name</span>
-            <input {...inviteForm.register('name')} placeholder="Jordan Reyes" />
-          </label>
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              {...inviteForm.register('email')}
-              placeholder="jordan.reyes@ronsco.local"
-            />
-          </label>
-          <label className="field">
-            <span>Badge (floor PIN, optional)</span>
-            <input className="mono" {...inviteForm.register('badge')} placeholder="OP-104" />
-          </label>
-          <div className="field invite-roles">
-            <span>Roles</span>
-            <Controller
-              control={inviteForm.control}
-              name="roles"
-              render={({ field }) => (
-                <RoleChoices roles={roles} value={field.value} onChange={field.onChange} />
-              )}
-            />
-          </div>
-          <div className="invite-actions">
-            <button
-              type="submit"
-              className="button primary"
-              disabled={
-                busy ||
-                !inviteValues.name.trim() ||
-                !inviteValues.email.trim() ||
-                inviteValues.roles.length === 0
-              }
-            >
-              {busy ? 'Creating…' : 'Create invitation'}
-            </button>
-            <p className="hint">
-              {emailSettings?.configured
-                ? `They are emailed a one-time link from ${emailSettings.from}, valid for 7 days.`
-                : `Email is not configured (${emailSettings?.provider ?? 'log'}), so the one-time link is yours to send. It is valid for 7 days.`}{
-                ' '
-              }
-              A badge is only needed for the floor tablet; a PIN is set by an admin afterwards.
-            </p>
-          </div>
-        </form>
-
-        {created && (
-          <div className="invite-result">
-            <p>
-              <strong>Invitation ready for {created.invitation.email}</strong>
-            </p>
-            <p className="hint">
-              {created.email.status === 'sent'
-                ? `Emailed to ${created.invitation.email} (${created.email.provider}). `
-                : created.email.status === 'failed'
-                  ? `Email failed: ${created.email.error ?? 'the provider refused it'}. Send the link below instead. `
-                  : 'Not emailed: send the link below. '}
-              It works once, expires {formatDate(created.invitation.expiresAt)}, and is not shown
-              again.
-            </p>
-            <div className="invite-link">
-              <input
-                readOnly
-                value={`${window.location.origin}${created.acceptPath}`}
-                onFocus={(event) => event.currentTarget.select()}
-                aria-label="Invitation link"
-              />
-              <button
-                type="button"
-                className="button"
-                onClick={() => void copyLink(created.acceptPath)}
-              >
-                {copied ? 'Copied' : 'Copy link'}
-              </button>
-            </div>
-          </div>
-        )}
+      <section className="panel create-user-cta">
+        <div>
+          <h2>Create a user directly</h2>
+          <p className="hint">
+            No invitation is sent. Add an office account with email and password, or a floor
+            account with badge and PIN.
+          </p>
+        </div>
+        <Link to="/users/new" className="button primary">
+          Create a user
+        </Link>
       </section>
 
       <section>
@@ -296,6 +259,7 @@ export default function Users() {
                           editForm.reset({ roles: account.roles });
                           setEditing(account.id);
                           setPinFor(null);
+                          setPasswordFor(null);
                         }}
                       >
                         Edit roles
@@ -308,9 +272,24 @@ export default function Users() {
                             pinForm.reset();
                             setPinFor(account.id);
                             setEditing(null);
+                            setPasswordFor(null);
                           }}
                         >
                           {account.hasPin ? 'Reset PIN' : 'Set PIN'}
+                        </button>
+                      )}
+                      {account.email && (
+                        <button
+                          type="button"
+                          className="button small"
+                          onClick={() => {
+                            passwordForm.reset();
+                            setPasswordFor(account.id);
+                            setEditing(null);
+                            setPinFor(null);
+                          }}
+                        >
+                          Reset password
                         </button>
                       )}
                       <button
@@ -349,6 +328,41 @@ export default function Users() {
                             type="button"
                             className="button small"
                             onClick={() => setPinFor(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  {passwordFor === account.id && (
+                    <tr className="inline-edit">
+                      <td colSpan={6}>
+                        <div className="inline-edit-row">
+                          <label className="field">
+                            <span>
+                              New password for {account.email} (at least {PASSWORD_MIN_LENGTH}{' '}
+                              characters)
+                            </span>
+                            <input
+                              type="password"
+                              autoComplete="new-password"
+                              {...passwordForm.register('password')}
+                              autoFocus
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="button primary small"
+                            disabled={(passwordValue ?? '').length < PASSWORD_MIN_LENGTH}
+                            onClick={() => void savePassword()}
+                          >
+                            Save password
+                          </button>
+                          <button
+                            type="button"
+                            className="button small"
+                            onClick={() => setPasswordFor(null)}
                           >
                             Cancel
                           </button>
@@ -452,6 +466,124 @@ export default function Users() {
           stored. If it is lost, revoke the invitation and create another.
         </p>
       </section>
+
+      {inviteOpen && (
+        <div
+          className="dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) closeInvite();
+          }}
+        >
+          <div
+            className="dialog dialog-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="invite-title"
+          >
+            <div>
+              <h2 id="invite-title" className="dialog-title">
+                Invite someone
+              </h2>
+              <p className="hint small">
+                They choose their own password through a one-time link. A badge is only needed for
+                the floor tablet; a PIN is set by an admin afterwards.
+              </p>
+            </div>
+
+            <form className="invite-form" onSubmit={(event) => void invite(event)}>
+              <label className="field">
+                <span>Full name</span>
+                <input {...inviteForm.register('name')} placeholder="Jordan Reyes" />
+              </label>
+              <label className="field">
+                <span>Email</span>
+                <input
+                  type="email"
+                  {...inviteForm.register('email')}
+                  placeholder="jordan.reyes@ronsco.local"
+                />
+              </label>
+              <label className="field">
+                <span>Badge (floor PIN, optional)</span>
+                <input className="mono" {...inviteForm.register('badge')} placeholder="OP-104" />
+              </label>
+              <div className="field invite-roles">
+                <span>Roles</span>
+                <Controller
+                  control={inviteForm.control}
+                  name="roles"
+                  render={({ field }) => (
+                    <RoleChoices roles={roles} value={field.value} onChange={field.onChange} />
+                  )}
+                />
+              </div>
+              <div className="invite-actions">
+                <button
+                  type="submit"
+                  className="button primary"
+                  disabled={
+                    busy ||
+                    !inviteValues.name.trim() ||
+                    !inviteValues.email.trim() ||
+                    inviteValues.roles.length === 0
+                  }
+                >
+                  {busy ? 'Creating…' : 'Create invitation'}
+                </button>
+                <button type="button" className="button" disabled={busy} onClick={closeInvite}>
+                  Close
+                </button>
+                <p className="hint">
+                  {emailSettings?.configured
+                    ? `They are emailed a one-time link from ${emailSettings.from}, valid for 7 days.`
+                    : `Email is not configured (${emailSettings?.provider ?? 'log'}), so the one-time link is yours to send. It is valid for 7 days.`}{
+                    ' '
+                  }
+                  Copy the link before closing this dialog; it is not shown again.
+                </p>
+              </div>
+            </form>
+
+            {inviteError && (
+              <p className="error" role="alert">
+                {inviteError}
+              </p>
+            )}
+
+            {created && (
+              <div className="invite-result">
+                <p>
+                  <strong>Invitation ready for {created.invitation.email}</strong>
+                </p>
+                <p className="hint">
+                  {created.email.status === 'sent'
+                    ? `Emailed to ${created.invitation.email} (${created.email.provider}). `
+                    : created.email.status === 'failed'
+                      ? `Email failed: ${created.email.error ?? 'the provider refused it'}. Send the link below instead. `
+                      : 'Not emailed: send the link below. '}
+                  It works once, expires {formatDate(created.invitation.expiresAt)}, and is not shown
+                  again.
+                </p>
+                <div className="invite-link">
+                  <input
+                    readOnly
+                    value={`${window.location.origin}${created.acceptPath}`}
+                    onFocus={(event) => event.currentTarget.select()}
+                    aria-label="Invitation link"
+                  />
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => void copyLink(created.acceptPath)}
+                  >
+                    {copied ? 'Copied' : 'Copy link'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -93,6 +93,77 @@ usersRouter.get('/users', async (_req, res) => {
   res.json({ users: rows.map(mapUser) });
 });
 
+/**
+ * Direct account creation: no invitation and no email. A user manager types
+ * the first credentials here — email + password for office sign-in, badge +
+ * PIN for the floor tablet, or both. The account is active at once.
+ */
+usersRouter.post('/users', async (req, res) => {
+  const database = db();
+  const body = req.body ?? {};
+  const name = asString(body.name, 'name', 120);
+  const roles = await readRoles(database, body.roles);
+
+  const emailRaw = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const email = emailRaw === '' ? null : emailRaw;
+  if (email && !EMAIL_PATTERN.test(email)) badRequest('email is not an email address');
+
+  const badgeRaw = typeof body.badge === 'string' ? body.badge.trim() : '';
+  const badge = badgeRaw === '' ? null : badgeRaw.toUpperCase();
+  if (badge && badge.length > 40) badRequest('badge is too long');
+
+  const password = typeof body.password === 'string' ? body.password : '';
+  const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
+
+  if (!email && !badge) badRequest('give an email for office sign-in, a badge for floor sign-in, or both');
+  if (email && !password) badRequest('a password is required for office sign-in');
+  if (password && !email) badRequest('an email is required for password sign-in');
+  if (badge && !pin) badRequest('a PIN is required for floor sign-in');
+  if (pin && !badge) badRequest('a badge is required for floor PIN sign-in');
+  if (password && password.length < 10) badRequest('choose a password of at least 10 characters');
+  if (pin && !/^\d{4,12}$/.test(pin)) badRequest('a PIN is 4 to 12 digits');
+
+  if (email) {
+    const taken = await database.query('select id from app_user where lower(email) = $1', [email]);
+    if (taken.rows[0]) conflict('an account already uses this email');
+  }
+  if (badge) {
+    const taken = await database.query('select id from app_user where badge = $1', [badge]);
+    if (taken.rows[0]) conflict(`badge ${badge} is already assigned`);
+  }
+
+  const id = await database.transaction(async (tx) => {
+    const inserted = await tx.query<{ id: string }>(
+      `insert into app_user (badge, email, display_name, pin_hash, password_hash)
+       values ($1, $2, $3, $4, $5) returning id`,
+      [
+        badge,
+        email,
+        name,
+        pin ? hashSecret(pin) : null,
+        password ? hashSecret(password) : null,
+      ],
+    );
+    const userId = inserted.rows[0]!.id;
+    for (const role of roles) {
+      await tx.query('insert into app_user_role (user_id, role) values ($1, $2)', [userId, role]);
+    }
+    await recordEvent(tx, 'app_user', userId, 'user_created', req.user?.name, {
+      email,
+      badge,
+      roles,
+      floorPin: Boolean(pin),
+    });
+    if (pin) {
+      await recordEvent(tx, 'app_user', userId, 'user_pin_set', req.user?.name, { badge });
+    }
+    return userId;
+  });
+
+  const created = await loadUser(database, id);
+  res.status(201).json({ user: mapUser(created!) });
+});
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface UserSessionRow {
@@ -397,7 +468,10 @@ usersRouter.patch('/users/:id', async (req, res) => {
   const hasActive = body.isActive !== undefined;
   const hasName = body.name !== undefined;
   const hasPin = body.pin !== undefined;
-  if (!hasRoles && !hasActive && !hasName && !hasPin) badRequest('send roles, isActive, name or pin');
+  const hasPassword = body.password !== undefined;
+  if (!hasRoles && !hasActive && !hasName && !hasPin && !hasPassword) {
+    badRequest('send roles, isActive, name, pin or password');
+  }
 
   const roles = hasRoles ? await readRoles(database, body.roles) : null;
 
@@ -423,6 +497,14 @@ usersRouter.patch('/users/:id', async (req, res) => {
   if (pin !== null) {
     if (!/^\d{4,12}$/.test(pin)) badRequest('a PIN is 4 to 12 digits');
     if (!current.badge) badRequest('give the account a badge before setting a floor PIN');
+  }
+
+  // A manager may reset a forgotten office password. The audit trail records
+  // who reset it, never the password itself.
+  const password = hasPassword ? asString(body.password, 'password', 200) : null;
+  if (password !== null) {
+    if (password.length < 10) badRequest('choose a password of at least 10 characters');
+    if (!current.email) badRequest('give the account an email before setting a password');
   }
 
   await database.transaction(async (tx) => {
@@ -452,6 +534,15 @@ usersRouter.patch('/users/:id', async (req, res) => {
     if (pin !== null) {
       await tx.query('update app_user set pin_hash = $1 where id = $2', [hashSecret(pin), id]);
       await recordEvent(tx, 'app_user', id, 'user_pin_set', req.user?.name, { badge: current.badge });
+    }
+    if (password !== null) {
+      await tx.query('update app_user set password_hash = $1 where id = $2', [
+        hashSecret(password),
+        id,
+      ]);
+      await recordEvent(tx, 'app_user', id, 'user_password_reset', req.user?.name, {
+        email: current.email,
+      });
     }
   });
 

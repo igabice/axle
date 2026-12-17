@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3,
   ClipboardList,
@@ -68,7 +68,7 @@ export default function Shell() {
               Review queue
             </SideLink>
             {can('sheets.open') && (
-              <SideLink to="/record" icon={<FilePlus2 size={16} strokeWidth={1.75} />}>
+              <SideLink to="/records/new" icon={<FilePlus2 size={16} strokeWidth={1.75} />}>
                 Record a sheet
               </SideLink>
             )}
@@ -106,6 +106,9 @@ export default function Shell() {
           <span className="who-roles">
             {user?.roles.map((role) => role.replace(/_/g, ' ')).join(' · ')}
           </span>
+          <Link to="/account/password" className="link-button">
+            Change password
+          </Link>
           <button type="button" className="link-button" onClick={signOut}>
             Sign out
           </button>

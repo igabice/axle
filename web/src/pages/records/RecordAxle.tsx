@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError } from '../api';
-import { useAuth } from '../auth';
-import EntryPanel, { activeFromUnit, type ActiveEntry } from '../components/EntryPanel';
-import { useRecord } from '../hooks/useRecord';
-import { emptyEntry, entryFromUnit, type EntryForm } from '../record/payload';
+import { ApiError } from '../../api';
+import { useAuth } from '../../auth';
+import EntryPanel, { activeFromUnit, type ActiveEntry } from '../../components/EntryPanel';
+import { useRecord } from '../../hooks/useRecord';
+import { emptyEntry, entryFromUnit, type EntryForm } from '../../record/payload';
 
 /**
  * One axle on its own page. The sheet sends the first axle of a group here so
@@ -32,7 +32,7 @@ export default function RecordAxle() {
 
   const serialForm = useForm<{ serial: string }>({ defaultValues: { serial: '' } });
   const canRecord = can('sheets.enter');
-  const backToSheet = () => navigate(`/record/${id}`);
+  const backToSheet = () => navigate(`/records/${id}`);
 
   // An axle opened from the sheet fills the form from what is already stored.
   useEffect(() => {
@@ -60,7 +60,14 @@ export default function RecordAxle() {
       const scanned = await scanSerial(value);
       serialForm.reset({ serial: '' });
       setSeed(emptyEntry());
-      setActive(activeFromUnit(scanned.unit, scanned.due, scanned.previousRecords));
+      setActive(
+        activeFromUnit(
+          scanned.unit,
+          scanned.due,
+          scanned.previousRecords,
+          scanned.previousSheets ?? [],
+        ),
+      );
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not record this axle.');
@@ -112,7 +119,7 @@ export default function RecordAxle() {
 
   const header = (
     <div className="record-toolbar">
-      <Link to={`/record/${id}`} className="back-link">
+      <Link to={`/records/${id}`} className="back-link">
         ← Back to the sheet
       </Link>
       <span className={`pill ${session.status}`}>{session.status}</span>

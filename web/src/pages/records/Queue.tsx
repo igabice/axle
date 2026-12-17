@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth';
-import { formatDate, formatDateTime } from '../format';
-import { useQueue } from '../hooks/useRecords';
+import { useAuth } from '../../auth';
+import { formatDate, formatDateTime } from '../../format';
+import { useQueue } from '../../hooks/useRecords';
 
 export default function Queue() {
   const navigate = useNavigate();
@@ -20,7 +20,7 @@ export default function Queue() {
         </div>
         <div className="page-actions">
           {canRecord && (
-            <Link to="/record" className="button primary">
+            <Link to="/records/new" className="button primary">
               Open a sheet
             </Link>
           )}

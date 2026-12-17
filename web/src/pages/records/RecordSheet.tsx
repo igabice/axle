@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError } from '../api';
-import { useAuth } from '../auth';
-import PassFail from '../components/PassFail';
-import { formatDate, verdictLabel } from '../format';
-import { useRecord } from '../hooks/useRecord';
-import type { DueSet, Unit } from '../types';
+import { ApiError } from '../../api';
+import { useAuth } from '../../auth';
+import PassFail from '../../components/PassFail';
+import VoidSheetDialog from '../../components/VoidSheetDialog';
+import { formatAge, formatDate, isStaleOpen, verdictLabel } from '../../format';
+import type { RecordState } from './RecordPage';
+import type { DueSet, ScanPreviousSheet, Unit } from '../../types';
 
 interface QuickForm {
   /** The serial typed in the dialog, before the scan. */
@@ -15,10 +16,11 @@ interface QuickForm {
   checks: Record<number, boolean>;
 }
 
-export default function RecordSheet() {
+export default function RecordSheet({ state }: { state: RecordState }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { can } = useAuth();
+  const canVoid = can('sheets.void');
 
   const {
     record,
@@ -28,12 +30,18 @@ export default function RecordSheet() {
     scan: scanSerial,
     saveReadings,
     submit: submitRecord,
-  } = useRecord(id, 'Could not load this sheet.');
+    voidSheet,
+  } = state;
   const [submitting, setSubmitting] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [slotHint, setSlotHint] = useState<string | null>(null);
   const [quick, setQuick] = useState<{ column: number; position: number } | null>(null);
   const [quickDue, setQuickDue] = useState<DueSet | null>(null);
   const [quickUnitId, setQuickUnitId] = useState<string | null>(null);
+  const [quickPrevious, setQuickPrevious] = useState<{
+    count: number;
+    sheets: ScanPreviousSheet[];
+  }>({ count: 0, sheets: [] });
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
 
@@ -49,15 +57,13 @@ export default function RecordSheet() {
     return () => window.clearTimeout(timer);
   }, [quick, quickForm]);
 
-  const canRecord = can('sheets.enter');
-
   function editUnit(unit: Unit) {
     if (!unit.due) {
       setError('This unit has no due snapshot, so it cannot be edited here.');
       return;
     }
     setError(null);
-    navigate(`/record/${id}/axle/${unit.id}`);
+    navigate(`/records/${id}/axle/${unit.id}`);
   }
 
   async function submitSheet() {
@@ -66,26 +72,13 @@ export default function RecordSheet() {
     setError(null);
     try {
       await submitRecord();
-      navigate(`/records/${id}`);
+      // Reloading flips the page to the record view, now that the sheet is closed.
+      await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not submit this sheet.');
     } finally {
       setSubmitting(false);
     }
-  }
-
-  if (!canRecord) {
-    return (
-      <div className="page">
-        <p className="error" role="alert">
-          Recording needs an operator or supervisor login. Quality, audit and admin logins can
-          review, sign and export, but not record.
-        </p>
-        <Link to="/queue" className="row-link">
-          Back to the review queue
-        </Link>
-      </div>
-    );
   }
 
   if (!record) {
@@ -108,18 +101,19 @@ export default function RecordSheet() {
   const total = columns * lotSize;
   const byPosition = new Map(units.map((unit) => [`${unit.column}-${unit.position}`, unit]));
   const rejects = units.filter((unit) => unit.verdict === 'rej').length;
-  const isOpen = session.status === 'open';
   const nextSlot =
     units.length >= total
       ? null
       : { column: Math.floor(units.length / lotSize) + 1, position: (units.length % lotSize) + 1 };
-  const undecided = units.filter((unit) => !unit.verdict).length;
+  const undecidedUnits = units.filter((unit) => !unit.verdict);
+  const undecided = undecidedUnits.length;
 
   function closeQuick() {
     setQuick(null);
     quickForm.reset();
     setQuickDue(null);
     setQuickUnitId(null);
+    setQuickPrevious({ count: 0, sheets: [] });
     setQuickError(null);
   }
 
@@ -144,13 +138,14 @@ export default function RecordSheet() {
     // The first axle needs all eleven characteristics, so it gets its own page.
     if (nextSlot.position === 1) {
       closeQuick();
-      navigate(`/record/${id}/axle`);
+      navigate(`/records/${id}/axle`);
       return;
     }
 
     quickForm.reset();
     setQuickDue(null);
     setQuickUnitId(null);
+    setQuickPrevious({ count: 0, sheets: [] });
     setQuickError(null);
     setQuick({ column, position });
   }
@@ -177,6 +172,10 @@ export default function RecordSheet() {
           return;
         }
         setQuickUnitId(scanned.unit.id);
+        setQuickPrevious({
+          count: scanned.previousRecords,
+          sheets: scanned.previousSheets ?? [],
+        });
         setQuickDue(scanned.due);
       } catch (err) {
         setQuickError(err instanceof ApiError ? err.message : 'Could not record this axle.');
@@ -218,8 +217,18 @@ export default function RecordSheet() {
           ← Review queue
         </Link>
         <div className="toolbar-actions">
+          {canVoid && (
+            <button
+              type="button"
+              className="button small"
+              onClick={() => setDiscarding(true)}
+              title="Void this sheet and keep it with the status void"
+            >
+              Discard sheet
+            </button>
+          )}
           <span className={`pill ${session.status}`}>{session.status}</span>
-          {isOpen ? (
+          <div className="submit-box">
             <button
               type="button"
               className="button primary"
@@ -235,11 +244,19 @@ export default function RecordSheet() {
             >
               {submitting ? 'Submitting…' : 'Submit sheet'}
             </button>
-          ) : (
-            <Link to={`/records/${session.id}`} className="button">
-              View signed record
-            </Link>
-          )}
+            <p
+              className={`hint small submit-note ${units.length === 0 || undecided > 0 ? 'warn' : ''}`}
+              role="status"
+            >
+              {units.length === 0
+                ? 'Record an axle first. Each recorded axle needs a verdict (ACC or REJ) before you submit.'
+                : undecided > 0
+                  ? `Each recorded axle needs a verdict (ACC or REJ) before you submit. Still needed: ${undecidedUnits
+                      .map((unit) => unit.serial ?? '—')
+                      .join(', ')}.`
+                  : 'Submit closes the sheet. Each recorded axle has a verdict.'}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -247,6 +264,13 @@ export default function RecordSheet() {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+
+      {isStaleOpen(session.startedAt) && (
+        <div className="warn-box" role="status">
+          <strong>This sheet has been open for {formatAge(session.startedAt)}.</strong>
+          <p>Submit it if the work is done, or discard it if it was opened by mistake.</p>
+        </div>
       )}
 
       <article className="sheet">
@@ -334,13 +358,12 @@ export default function RecordSheet() {
                         key={position}
                         type="button"
                         className={classes}
-                        disabled={!isOpen && !unit}
                         onClick={() => {
                           if (unit) {
                             editUnit(unit);
                             return;
                           }
-                          if (isOpen) openSlot(column, position);
+                          openSlot(column, position);
                         }}
                         title={
                           unit
@@ -355,7 +378,7 @@ export default function RecordSheet() {
                         <span className="unit-pos">{position}</span>
                         <span className="unit-serial">{unit?.serial ?? '—'}</span>
                         <span className={`verdict-tag ${unit?.verdict ?? 'none'}`}>
-                          {unit ? verdictLabel(unit.verdict) : ''}
+                          {unit ? (unit.verdict ? verdictLabel(unit.verdict) : 'pending') : ''}
                         </span>
                       </button>
                     );
@@ -366,12 +389,7 @@ export default function RecordSheet() {
           })}
         </section>
 
-        {!isOpen ? (
-          <p className="hint sheet-hint">
-            This sheet is {session.status}. It can no longer be edited; open its record to review,
-            sign or export it.
-          </p>
-        ) : slotHint ? (
+        {slotHint ? (
           <p className="hint small warn sheet-hint" role="status">
             {slotHint}
           </p>
@@ -382,6 +400,17 @@ export default function RecordSheet() {
           </p>
         )}
       </article>
+
+      {discarding && (
+        <VoidSheetDialog
+          title="Discard this open sheet?"
+          onClose={() => setDiscarding(false)}
+          onVoid={async (reason) => {
+            await voidSheet(reason);
+            setDiscarding(false);
+          }}
+        />
+      )}
 
       {quick && (
         <div
@@ -438,6 +467,25 @@ export default function RecordSheet() {
             ) : (
               <div className="dialog-checks">
                 <div className="dialog-serial mono">{quickValues.serial}</div>
+                {quickPrevious.count > 0 && (
+                  <div className="warn-box" role="status">
+                    <strong>
+                      Repeat serial — seen on {quickPrevious.count} other sheet(s).
+                    </strong>
+                    {quickPrevious.sheets.length > 0 && (
+                      <ul className="warn-list">
+                        {quickPrevious.sheets.map((sheet) => (
+                          <li key={sheet.unitId}>
+                            {formatDate(sheet.sessionDate)} ·{' '}
+                            {sheet.shift ? `${sheet.shift} shift` : 'shift —'} · {sheet.status}
+                            {sheet.openedBy ? ` · opened by ${sheet.openedBy}` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p>Check the earlier sheet before you record this axle again.</p>
+                  </div>
+                )}
                 {quickDue.characteristics.map((characteristic) => (
                   <div className="check-row" key={characteristic.no}>
                     <span className="hint small">

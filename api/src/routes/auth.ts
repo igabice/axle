@@ -9,6 +9,7 @@ import {
   verifySecret,
   type UserRole,
 } from '../auth.ts';
+import { recordEvent } from '../audit.ts';
 import { asString, HttpError } from '../http.ts';
 
 export const authRouter = Router();
@@ -16,6 +17,7 @@ export const authRouter = Router();
 interface UserRow {
   id: string;
   display_name: string;
+  email: string | null;
   pin_hash: string | null;
   password_hash: string | null;
   is_active: boolean;
@@ -38,7 +40,7 @@ async function issue(user: UserRow) {
   const permissions = await permissionsOf(user.id);
   return {
     token: signToken({ id: user.id, name: user.display_name, roles }),
-    user: { id: user.id, name: user.display_name, roles, permissions },
+    user: { id: user.id, name: user.display_name, email: user.email ?? null, roles, permissions },
   };
 }
 
@@ -89,7 +91,40 @@ authRouter.post('/login', async (req, res) => {
 
 authRouter.get('/me', requireAuth, async (req, res) => {
   const permissions = await permissionsOf(req.user!.id);
-  res.json({ user: { ...req.user, permissions } });
+  const { rows } = await db().query<{ email: string | null }>(
+    'select email from app_user where id = $1',
+    [req.user!.id],
+  );
+  res.json({ user: { ...req.user, email: rows[0]?.email ?? null, permissions } });
+});
+
+/**
+ * Changing your own office password needs the current one. A floor account
+ * has no password, so it is refused with a clear message.
+ */
+authRouter.post('/change-password', requireAuth, async (req, res) => {
+  const currentPassword = asString(req.body?.currentPassword, 'currentPassword', 200);
+  const newPassword = asString(req.body?.newPassword, 'newPassword', 200);
+  if (newPassword.length < 10) throw new HttpError(400, 'choose a password of at least 10 characters');
+
+  const { rows } = await db().query<UserRow>('select * from app_user where id = $1', [req.user!.id]);
+  const user = rows[0];
+  if (!user || !user.password_hash) throw new HttpError(400, 'this account has no password sign-in');
+  if (!verifySecret(currentPassword, user.password_hash)) {
+    throw new HttpError(400, 'the current password is incorrect');
+  }
+  if (currentPassword === newPassword) {
+    throw new HttpError(400, 'choose a password different from the current one');
+  }
+
+  await db().query('update app_user set password_hash = $1 where id = $2', [
+    hashSecret(newPassword),
+    user.id,
+  ]);
+  await recordEvent(db(), 'app_user', user.id, 'user_password_changed', user.display_name, {
+    self: true,
+  });
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------

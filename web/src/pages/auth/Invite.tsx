@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError } from '../api';
-import { useAuth } from '../auth';
-import { formatDate } from '../format';
-import { useInvitation } from '../hooks/useInvite';
-import { passwordError } from '../validation';
+import { ApiError } from '../../api';
+import { useAuth } from '../../auth';
+import { formatDate } from '../../format';
+import { useInvitation } from '../../hooks/useInvite';
+import { passwordError } from '../../validation';
 
 interface AcceptForm {
   password: string;

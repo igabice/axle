@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { request } from '../api';
-import type { QueueRow, RecordOwner, SessionPage, SessionRecord } from '../types';
+import type { QueueRow, RecordOwner, SessionPage, SessionRecord, ShiftSheet } from '../types';
 import { errorMessage } from './errors';
 
 export interface SessionQuery {
@@ -18,6 +18,8 @@ export function useSessionList({ openedBy, status, rejects, from, to, limit, off
   const [result, setResult] = useState<SessionPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
     const query = new URLSearchParams();
@@ -48,9 +50,35 @@ export function useSessionList({ openedBy, status, rejects, from, to, limit, off
     return () => {
       live = false;
     };
-  }, [openedBy, status, rejects, from, to, limit, offset]);
+  }, [openedBy, status, rejects, from, to, limit, offset, tick]);
 
-  return { result, error, loading };
+  return { result, error, loading, reload };
+}
+
+/** Non-void sheets already on a date and shift, so the start form can warn. */
+export function useShiftSheets(date: string, shift: string) {
+  const [sheets, setSheets] = useState<ShiftSheet[]>([]);
+
+  useEffect(() => {
+    if (!date || !shift) {
+      setSheets([]);
+      return;
+    }
+    let live = true;
+    const query = new URLSearchParams({ date, shift });
+    request<{ sheets: ShiftSheet[] }>(`/api/sessions/same-shift?${query.toString()}`)
+      .then((loaded) => {
+        if (live) setSheets(loaded.sheets);
+      })
+      .catch(() => {
+        if (live) setSheets([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [date, shift]);
+
+  return sheets;
 }
 
 /** The people who opened at least one sheet, for the "opened by" filter. */

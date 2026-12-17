@@ -33,6 +33,18 @@ export interface SessionPage {
   offset: number;
 }
 
+/** A non-void sheet already on one date and shift, for the start-form warning. */
+export interface ShiftSheet {
+  id: string;
+  sessionDate: string;
+  shift: string | null;
+  status: SessionStatus;
+  openedBy: string | null;
+  startedAt: string;
+  submittedAt: string | null;
+  signedAt: string | null;
+}
+
 export interface RecordHit {
   sessionId: string;
   sessionDate: string;

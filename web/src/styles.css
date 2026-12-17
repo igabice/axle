@@ -905,6 +905,12 @@ a:hover {
   background: var(--rej-soft);
 }
 
+.pill.stale {
+  color: var(--amber);
+  border-color: #e3b37a;
+  background: var(--amber-soft);
+}
+
 .verdict-tag {
   display: inline-block;
   min-width: 34px;
@@ -915,6 +921,12 @@ a:hover {
   letter-spacing: 0.06em;
   border: 1px solid transparent;
   color: var(--faint);
+}
+
+.verdict-tag.none {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .verdict-tag.acc {
@@ -968,7 +980,22 @@ a:hover {
 .toolbar-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.submit-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.submit-note {
+  max-width: 44ch;
+  text-align: right;
+  line-height: 1.35;
 }
 
 .button.small {
@@ -1369,6 +1396,13 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.panel-actions-void {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
 .signatures,
 .audit {
   list-style: none;
@@ -1577,6 +1611,33 @@ a:hover {
 
 .hint.warn {
   color: var(--amber);
+}
+
+.warn-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e3b37a;
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--amber-soft);
+  font-size: 13px;
+}
+
+.warn-box strong {
+  font-weight: 700;
+}
+
+.warn-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+
+.warn-list li + li {
+  margin-top: 2px;
 }
 
 .char-block {
@@ -2041,6 +2102,14 @@ a:hover {
   max-width: 56ch;
 }
 
+.create-user-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 .invite-result {
   margin-top: 16px;
   padding: 12px 14px;
@@ -2440,6 +2509,12 @@ a:hover {
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+.dialog-wide {
+  max-width: 640px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
 }
 
 .dialog-checks {

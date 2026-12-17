@@ -20,6 +20,15 @@ export interface InviteInput {
   roles: Role[];
 }
 
+export interface CreateUserInput {
+  name: string;
+  email?: string;
+  badge?: string;
+  password?: string;
+  pin?: string;
+  roles: Role[];
+}
+
 /** The roster, the pending invitations, the role catalogue and the email settings. */
 export function useUsers() {
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -52,6 +61,18 @@ export function useUsers() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const createUser = useCallback(
+    async (input: CreateUserInput) => {
+      const result = await request<{ user: AdminUser }>('/api/admin/users', {
+        method: 'POST',
+        body: input,
+      });
+      await reload();
+      return result.user;
+    },
+    [reload],
+  );
 
   const invite = useCallback(
     async (input: InviteInput) => {
@@ -89,6 +110,14 @@ export function useUsers() {
     [reload],
   );
 
+  const resetPassword = useCallback(
+    async (id: string, password: string) => {
+      await request(`/api/admin/users/${id}`, { method: 'PATCH', body: { password } });
+      await reload();
+    },
+    [reload],
+  );
+
   const setActive = useCallback(
     async (id: string, active: boolean) => {
       await request(`/api/admin/users/${id}`, { method: 'PATCH', body: { isActive: active } });
@@ -106,10 +135,12 @@ export function useUsers() {
     error,
     setError,
     reload,
+    create: createUser,
     invite,
     revoke,
     updateRoles,
     updatePin,
+    resetPassword,
     setActive,
   };
 }

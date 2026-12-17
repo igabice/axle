@@ -15,6 +15,19 @@ export interface InsightBucket {
   previous: InsightTotals;
 }
 
+export interface InsightOpenSheet {
+  id: string;
+  sessionDate: string;
+  shift: string | null;
+  openedBy: string | null;
+  axles: number;
+  rejects: number;
+  undecided: number;
+  startedAt: string;
+  /** Open for more than 8 hours. */
+  stale: boolean;
+}
+
 export interface Insights {
   granularity: InsightGranularity;
   today: string;
@@ -28,4 +41,9 @@ export interface Insights {
     previous: InsightTotals & { voids: number };
   };
   buckets: InsightBucket[];
+  open: {
+    total: number;
+    limit: number;
+    sheets: InsightOpenSheet[];
+  };
 }

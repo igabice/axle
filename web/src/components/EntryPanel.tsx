@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Controller, useForm, type FieldPath } from 'react-hook-form';
 import { ApiError } from '../api';
-import { toleranceLabel } from '../format';
+import { formatDate, toleranceLabel } from '../format';
 import { describeField, titleOf } from '../record/labels';
 import { buildSaveBody, type EntryForm } from '../record/payload';
 import { fieldKey, firstMeasureKey, indexesOf, parseValue } from '../record/reading';
-import type { DueSet, ReadingsResult } from '../types';
+import type { DueSet, ReadingsResult, ScanPreviousSheet } from '../types';
 import PassFail from './PassFail';
 
 /** The axle that is open for entry. */
@@ -19,6 +19,7 @@ export interface ActiveEntry {
   };
   due: DueSet;
   previousRecords: number;
+  previousSheets: ScanPreviousSheet[];
 }
 
 /**
@@ -35,6 +36,7 @@ export function activeFromUnit(
   },
   due: DueSet | null | undefined,
   previousRecords = 0,
+  previousSheets: ScanPreviousSheet[] = [],
 ): ActiveEntry | null {
   if (!due) return null;
   return {
@@ -47,6 +49,7 @@ export function activeFromUnit(
     },
     due,
     previousRecords,
+    previousSheets,
   };
 }
 
@@ -143,9 +146,23 @@ export default function EntryPanel({
               : 'follower — 100% checks and one verdict'}
           </p>
           {active.previousRecords > 0 && (
-            <p className="hint small warn">
-              Seen before on {active.previousRecords} earlier record(s).
-            </p>
+            <div className="warn-box" role="status">
+              <strong>
+                Repeat serial — seen on {active.previousRecords} other sheet(s).
+              </strong>
+              {active.previousSheets.length > 0 && (
+                <ul className="warn-list">
+                  {active.previousSheets.map((sheet) => (
+                    <li key={sheet.unitId}>
+                      {formatDate(sheet.sessionDate)} ·{' '}
+                      {sheet.shift ? `${sheet.shift} shift` : 'shift —'} · {sheet.status}
+                      {sheet.openedBy ? ` · opened by ${sheet.openedBy}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p>Check the earlier sheet before you record this axle again.</p>
+            </div>
           )}
         </div>
         <span className="pill submitted">

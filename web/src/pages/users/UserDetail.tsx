@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router-dom';
-import { useAuth } from '../auth';
-import RoleChoices from '../components/RoleChoices';
-import { formatDate, formatDateTime, humanise } from '../format';
-import { useUserDetail } from '../hooks/useUsers';
-import type { Role } from '../types';
-import { PIN_RULE, isValidPin } from '../validation';
+import { useAuth } from '../../auth';
+import RoleChoices from '../../components/RoleChoices';
+import { formatDate, formatDateTime, humanise } from '../../format';
+import { useUserDetail } from '../../hooks/useUsers';
+import type { Role } from '../../types';
+import { PIN_RULE, PASSWORD_MIN_LENGTH, isValidPin } from '../../validation';
 
 export default function UserDetail() {
   const { id } = useParams<{ id: string }>();
@@ -16,11 +16,14 @@ export default function UserDetail() {
 
   const nameForm = useForm<{ name: string }>({ defaultValues: { name: '' } });
   const pinForm = useForm<{ pin: string }>({ defaultValues: { pin: '' } });
+  const passwordForm = useForm<{ password: string }>({ defaultValues: { password: '' } });
   const nameValues = nameForm.watch();
   const pinValues = pinForm.watch();
+  const passwordValues = passwordForm.watch();
 
   const [editingRoles, setEditingRoles] = useState(false);
   const [draftRoles, setDraftRoles] = useState<Role[]>([]);
+  const [passwordDone, setPasswordDone] = useState(false);
 
   // Every load, including the one after a save, starts the name field at the
   // value the API now holds.
@@ -338,6 +341,56 @@ export default function UserDetail() {
                 ) : (
                   <p className="hint">
                     A floor PIN needs a badge, and this account signs in with an email address.
+                  </p>
+                )}
+              </section>
+
+              <section className="panel">
+                <h2>Password</h2>
+                {user.email ? (
+                  <>
+                    <p className="hint">
+                      Set a new sign-in password for {user.email}. The old password stops working at
+                      once. Share the new password with the account owner; it is not shown again.
+                    </p>
+                    <form
+                      onSubmit={passwordForm.handleSubmit(async (values) => {
+                        setPasswordDone(false);
+                        await save('password', { password: values.password }, () => {
+                          passwordForm.reset();
+                          setPasswordDone(true);
+                        });
+                      })}
+                    >
+                      <label className="field">
+                        <span>New password (at least {PASSWORD_MIN_LENGTH} characters)</span>
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          {...passwordForm.register('password')}
+                          onInput={() => setPasswordDone(false)}
+                          disabled={busy !== null}
+                        />
+                      </label>
+                      {passwordDone && <p className="hint">Password saved.</p>}
+                      <div className="panel-actions">
+                        <button
+                          type="submit"
+                          className="button small"
+                          disabled={
+                            busy !== null ||
+                            (passwordValues.password ?? '').length < PASSWORD_MIN_LENGTH
+                          }
+                        >
+                          {busy === 'password' ? 'Saving…' : 'Reset password'}
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                ) : (
+                  <p className="hint">
+                    A password needs an email address, and this account signs in on the floor with a
+                    badge and PIN.
                   </p>
                 )}
               </section>

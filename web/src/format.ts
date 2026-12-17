@@ -52,3 +52,25 @@ export function toleranceLabel(limits?: Limits | null): string {
 export function humanise(value: string): string {
   return value.replace(/_/g, ' ');
 }
+
+/** An open sheet older than this is stale and needs a nudge. */
+export const STALE_OPEN_HOURS = 8;
+
+export function isStaleOpen(startedAt?: string | null): boolean {
+  if (!startedAt) return false;
+  const started = new Date(startedAt).getTime();
+  if (Number.isNaN(started)) return false;
+  return Date.now() - started > STALE_OPEN_HOURS * 3600 * 1000;
+}
+
+/** How long a sheet has been open, in short words. */
+export function formatAge(startedAt?: string | null): string {
+  if (!startedAt) return '—';
+  const started = new Date(startedAt).getTime();
+  if (Number.isNaN(started)) return '—';
+  const minutes = Math.max(0, Math.round((Date.now() - started) / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} days`;
+}

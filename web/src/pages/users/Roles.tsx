@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { ApiError } from '../api';
-import { useRoles } from '../hooks/useRoles';
-import type { PermissionEntry, RoleEntry } from '../types';
+import { ApiError } from '../../api';
+import { useRoles } from '../../hooks/useRoles';
+import type { PermissionEntry, RoleEntry } from '../../types';
 
 function message(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';

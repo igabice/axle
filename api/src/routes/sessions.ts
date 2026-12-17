@@ -324,9 +324,28 @@ sessionsRouter.post('/:id/scan', requireAuth, requirePermission(PERMISSION.sheet
   );
   if (duplicate.rows.length) conflict(`serial ${serial} is already on this sheet`);
 
-  const elsewhere = await database.query<{ n: number }>(
-    `select count(*)::int as n from session_unit
-      where serial = $1 and session_id <> $2`,
+  // A serial seen on another sheet is a warning, not a refusal. Void sheets
+  // are not records, so they do not count as an earlier sighting.
+  const elsewhere = await database.query<{
+    id: string;
+    session_id: string;
+    session_date: string;
+    shift: string | null;
+    status: string;
+    column_no: number;
+    position: number;
+    opened_by: string | null;
+    total: number;
+  }>(
+    `select u.id, u.session_id, s.session_date::text as session_date, s.shift, s.status,
+            u.column_no, u.position, au.display_name as opened_by,
+            count(*) over ()::int as total
+       from session_unit u
+       join inspection_session s on s.id = u.session_id
+       left join app_user au on au.id = s.opened_by
+      where u.serial = $1 and u.session_id <> $2 and s.status <> 'void'
+      order by s.session_date desc, s.started_at desc
+      limit 5`,
     [serial, session.id],
   );
 
@@ -367,7 +386,17 @@ sessionsRouter.post('/:id/scan', requireAuth, requirePermission(PERMISSION.sheet
       serialRecordedOn: inserted.rows[0].serial_recorded_on,
     },
     due,
-    previousRecords: Number(elsewhere.rows[0]?.n ?? 0),
+    previousRecords: Number(elsewhere.rows[0]?.total ?? 0),
+    previousSheets: elsewhere.rows.map((row) => ({
+      unitId: row.id,
+      sessionId: row.session_id,
+      sessionDate: row.session_date,
+      shift: row.shift,
+      status: row.status,
+      column: row.column_no,
+      position: row.position,
+      openedBy: row.opened_by,
+    })),
   });
 });
 
@@ -719,6 +748,55 @@ sessionsRouter.get('/', requireAuth, async (req, res) => {
 
   res.json({ sessions: rows, total: counted[0]?.total ?? 0, limit, offset });
 });
+
+/**
+ * Non-void sheets already on one date and shift. The start form asks before
+ * it opens a second sheet for the same day and shift.
+ */
+sessionsRouter.get(
+  '/same-shift',
+  requireAuth,
+  requirePermission(PERMISSION.sheetsOpen),
+  async (req, res) => {
+    const database = db();
+    const date = filterText(req.query.date);
+    if (!date || !SESSION_DATE.test(date)) badRequest('date must be YYYY-MM-DD');
+    const shift = filterText(req.query.shift);
+    if (shift !== 'day' && shift !== 'afternoon') badRequest('shift must be day or afternoon');
+
+    const { rows } = await database.query<{
+      id: string;
+      session_date: string;
+      shift: string | null;
+      status: string;
+      started_at: Date;
+      submitted_at: Date | null;
+      signed_at: Date | null;
+      opened_by: string | null;
+    }>(
+      `select s.id, s.session_date::text as session_date, s.shift, s.status,
+              s.started_at, s.submitted_at, s.signed_at, au.display_name as opened_by
+         from inspection_session s
+         left join app_user au on au.id = s.opened_by
+        where s.session_date = $1::date and s.shift = $2 and s.status <> 'void'
+        order by s.started_at`,
+      [date, shift],
+    );
+
+    res.json({
+      sheets: rows.map((row) => ({
+        id: row.id,
+        sessionDate: row.session_date,
+        shift: row.shift,
+        status: row.status,
+        openedBy: row.opened_by,
+        startedAt: row.started_at,
+        submittedAt: row.submitted_at,
+        signedAt: row.signed_at,
+      })),
+    });
+  },
+);
 
 /** The people who have opened a sheet: the user filter's list, nothing more. */
 sessionsRouter.get('/openers', requireAuth, requirePermission(PERMISSION.recordsRead), async (_req, res) => {

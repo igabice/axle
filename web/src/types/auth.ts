@@ -4,6 +4,8 @@ export type Role = string;
 export interface User {
   id: string;
   name: string;
+  /** Office sign-in address; null for a badge-and-PIN floor account. */
+  email?: string | null;
   roles: Role[];
   /** Permission keys the API will accept for this account. */
   permissions: string[];

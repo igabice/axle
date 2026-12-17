@@ -49,6 +49,19 @@ export function useRecord(id: string | undefined, loadFailed: string) {
     await request(`/api/sessions/${id}/submit`, { method: 'POST' });
   }, [id]);
 
+  const voidSheet = useCallback(
+    async (reason: string) => {
+      if (!id) throw new Error('No sheet is open.');
+      const updated = await request<SessionRecord>(`/api/sessions/${id}/void`, {
+        method: 'POST',
+        body: { reason },
+      });
+      setRecord(updated);
+      return updated;
+    },
+    [id],
+  );
+
   const sign = useCallback(
     async (meaning: 'reviewed' | 'approved') => {
       if (!id) throw new Error('No sheet is open.');
@@ -62,7 +75,7 @@ export function useRecord(id: string | undefined, loadFailed: string) {
     [id],
   );
 
-  return { record, error, setError, reload, scan, saveReadings, submit, sign };
+  return { record, error, setError, reload, scan, saveReadings, submit, sign, voidSheet };
 }
 
 /** The audit events of one sheet, when the account may read them. */

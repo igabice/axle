@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { ApiError, login } from '../api';
-import { useAuth } from '../auth';
+import { ApiError, login } from '../../api';
+import { useAuth } from '../../auth';
 
 const SEEDED = [
   { email: 'supervisor@ronsco.local', password: 'supervisor123', note: 'supervisor — may review' },
   { email: 'manager@ronsco.local', password: 'quality123', note: 'quality manager — may approve' },
   { email: 'auditor@customer.example', password: 'auditor123', note: 'customer auditor — read only' },
+  { email: 'admin@ronsco.local', password: 'admin123', note: 'administrator — manages users and roles' },
 ];
 
 interface SignInForm {
