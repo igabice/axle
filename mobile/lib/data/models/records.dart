@@ -110,6 +110,21 @@ class ShiftSheet {
     );
   }
 
+  /// Builds the summary from a records-list row, used for the caller's own
+  /// open sheet reminder.
+  factory ShiftSheet.fromRow(QueueRow row) {
+    return ShiftSheet(
+      id: row.id,
+      sessionDate: row.sessionDate,
+      shift: row.shift,
+      status: row.status,
+      openedBy: row.openedByName,
+      startedAt: row.startedAt,
+      submittedAt: row.submittedAt,
+      signedAt: row.signedAt,
+    );
+  }
+
   final String id;
   final String sessionDate;
   final String? shift;

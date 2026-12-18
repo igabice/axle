@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/brand_header.dart';
@@ -73,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     title: 'Axle Manager',
                     subtitle: 'Quality records · QAF 7.1',
                     trailing: TextButton(
-                      onPressed: () => Get.toNamed('/about'),
+                      onPressed: () => Get.toNamed(AppRoute.about),
                       child: const Text('About'),
                     ),
                   ),
@@ -194,7 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 4),
                   TextButton(
-                    onPressed: () => Get.toNamed('/invite'),
+                    onPressed: () => Get.toNamed(AppRoute.invite),
                     child: const Text('I have an invitation'),
                   ),
                   const SizedBox(height: 8),

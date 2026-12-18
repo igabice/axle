@@ -55,30 +55,102 @@ export function useSessionList({ openedBy, status, rejects, from, to, limit, off
   return { result, error, loading, reload };
 }
 
-/** Non-void sheets already on a date and shift, so the start form can warn. */
-export function useShiftSheets(date: string, shift: string) {
-  const [sheets, setSheets] = useState<ShiftSheet[]>([]);
+const OPEN_SHEET_EVENT = 'axle:open-sheet-changed';
+
+/**
+ * Tells the reminder banner that a sheet opened, submitted or voided. Pass the
+ * closed sheet id so the banner clears at once, even if the reload fails.
+ */
+export function notifyOpenSheetChanged(closedSheetId?: string) {
+  window.dispatchEvent(new CustomEvent(OPEN_SHEET_EVENT, { detail: closedSheetId }));
+}
+
+/** The signed-in user's own open sheet, for the reminder banner on every tab. */
+export function useOwnOpenSheet(userId?: string) {
+  const [sheet, setSheet] = useState<QueueRow | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    if (!date || !shift) {
-      setSheets([]);
+    if (!userId) {
+      setSheet(null);
       return;
     }
     let live = true;
-    const query = new URLSearchParams({ date, shift });
-    request<{ sheets: ShiftSheet[] }>(`/api/sessions/same-shift?${query.toString()}`)
+    const query = new URLSearchParams({
+      openedBy: userId,
+      status: 'open',
+      limit: '1',
+      offset: '0',
+    });
+    request<SessionPage>(`/api/sessions?${query.toString()}`)
       .then((loaded) => {
-        if (live) setSheets(loaded.sheets);
+        if (live) setSheet(loaded.sessions[0] ?? null);
       })
       .catch(() => {
-        if (live) setSheets([]);
+        // Keep the last known reminder while the network is down.
       });
     return () => {
       live = false;
     };
-  }, [date, shift]);
+  }, [userId, tick]);
 
-  return sheets;
+  useEffect(() => {
+    const reload = () => setTick((n) => n + 1);
+    const onChange = (event: Event) => {
+      const closedId = (event as CustomEvent<string | undefined>).detail;
+      if (closedId) {
+        setSheet((current) => (current?.id === closedId ? null : current));
+      }
+      reload();
+    };
+    window.addEventListener(OPEN_SHEET_EVENT, onChange);
+    window.addEventListener('focus', reload);
+    return () => {
+      window.removeEventListener(OPEN_SHEET_EVENT, onChange);
+      window.removeEventListener('focus', reload);
+    };
+  }, []);
+
+  return sheet;
+}
+
+/**
+ * Non-void sheets already on a date and shift, plus the caller's own open
+ * sheet (on any date and shift), so the start form can warn.
+ */
+export function useShiftSheets(date: string, shift: string) {
+  const [sheets, setSheets] = useState<ShiftSheet[]>([]);
+  const [openSheet, setOpenSheet] = useState<ShiftSheet | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+
+  useEffect(() => {
+    if (!date || !shift) {
+      setSheets([]);
+      setOpenSheet(null);
+      return;
+    }
+    let live = true;
+    const query = new URLSearchParams({ date, shift });
+    request<{ sheets: ShiftSheet[]; openSheet: ShiftSheet | null }>(
+      `/api/sessions/same-shift?${query.toString()}`,
+    )
+      .then((loaded) => {
+        if (!live) return;
+        setSheets(loaded.sheets);
+        setOpenSheet(loaded.openSheet ?? null);
+      })
+      .catch(() => {
+        if (!live) return;
+        setSheets([]);
+        setOpenSheet(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [date, shift, tick]);
+
+  return { sheets, openSheet, reload };
 }
 
 /** The people who opened at least one sheet, for the "opened by" filter. */
@@ -138,6 +210,7 @@ export interface NewSheet {
 export function useCreateRecord() {
   const open = useCallback(async (input: NewSheet) => {
     const record = await request<SessionRecord>('/api/sessions', { method: 'POST', body: input });
+    notifyOpenSheetChanged();
     return record.session;
   }, []);
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/create_user_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/utils/validators.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
@@ -43,7 +44,7 @@ class CreateUserScreen extends StatelessWidget {
                     Expanded(
                       child: FilledButton(
                         onPressed: () =>
-                            Get.offNamed('/user', arguments: created.id),
+                            Get.offNamed(AppRoute.user, arguments: created.id),
                         child: const Text('View user'),
                       ),
                     ),

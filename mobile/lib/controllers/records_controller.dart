@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../core/api/api_client.dart';
 import '../data/models/records.dart';
+import 'sheet_controller.dart';
 
 class RecordsController extends GetxController {
   RecordsController({ApiClient? api}) : _api = api ?? Get.find<ApiClient>();
@@ -151,6 +152,11 @@ class RecordsController extends GetxController {
     try {
       await _api.voidSession(sessionId: id, reason: reason);
       notice.value = 'Sheet voided.';
+      if (Get.isRegistered<SheetController>()) {
+        final sheet = Get.find<SheetController>();
+        sheet.forgetOwnOpenSheet(id);
+        unawaited(sheet.refreshOwnOpenSheet());
+      }
       await reload();
     } on ApiException catch (exception) {
       error.value = exception.message;

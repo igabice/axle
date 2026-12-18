@@ -54,6 +54,7 @@ class AuthController extends GetxController {
 
     if (_api.token != null && user.value != null) {
       unawaited(_sheet.onSignedIn());
+      unawaited(_sheet.refreshOwnOpenSheet(userId: user.value!.id));
       try {
         await refreshMe();
       } on ApiException catch (exception) {
@@ -99,6 +100,7 @@ class AuthController extends GetxController {
       final json = await request();
       await _applyAuth(json);
       await _sheet.onSignedIn();
+      unawaited(_sheet.refreshOwnOpenSheet(userId: user.value!.id));
       return true;
     } on ApiException catch (exception) {
       error.value = exception.message;

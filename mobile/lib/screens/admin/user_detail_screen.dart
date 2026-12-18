@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/user_detail_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../data/models/admin.dart';
@@ -266,8 +267,10 @@ class UserDetailScreen extends StatelessWidget {
                                   status: row.status,
                                   compact: true,
                                 ),
-                                onTap: () =>
-                                    Get.toNamed('/record', arguments: row.id),
+                                onTap: () => Get.toNamed(
+                                  AppRoute.record,
+                                  arguments: row.id,
+                                ),
                               ),
                           ],
                         ),

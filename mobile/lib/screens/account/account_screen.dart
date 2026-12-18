@@ -3,11 +3,14 @@ import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/sheet_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/services/share_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../widgets/app_bar_actions.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/open_sheet_fab.dart';
+import '../../widgets/open_sheet_reminder.dart';
 import '../../widgets/section_card.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -45,8 +48,13 @@ class AccountScreen extends StatelessWidget {
     final auth = Get.find<AuthController>();
     final sheet = Get.find<SheetController>();
     final theme = Theme.of(context);
+    final canOpenSheet = auth.canAny(const <String>[
+      'sheets.open',
+      'sheets.enter',
+    ]);
 
     return Scaffold(
+      floatingActionButton: canOpenSheet ? const OpenSheetFab() : null,
       appBar: AppBar(
         title: const Text('Account'),
         actions: const <Widget>[AppBarActions(showPending: false)],
@@ -61,6 +69,7 @@ class AccountScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: <Widget>[
+              const OpenSheetReminder(),
               SectionCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,7 +191,7 @@ class AccountScreen extends StatelessWidget {
                       title: const Text('Change password'),
                       subtitle: const Text('Office login password'),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Get.toNamed('/account/password'),
+                      onTap: () => Get.toNamed(AppRoute.changePassword),
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -192,22 +201,22 @@ class AccountScreen extends StatelessWidget {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => ShareService.instance.shareApp(),
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.mail_outline),
-                      title: const Text('Accept an invitation'),
-                      subtitle: const Text(
-                        'Use an invitation link from a supervisor',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Get.toNamed('/invite'),
-                    ),
+                    // ListTile(
+                    //   contentPadding: EdgeInsets.zero,
+                    //   leading: const Icon(Icons.mail_outline),
+                    //   title: const Text('Accept an invitation'),
+                    //   subtitle: const Text(
+                    //     'Use an invitation link from a supervisor',
+                    //   ),
+                    //   trailing: const Icon(Icons.chevron_right),
+                    //   onTap: () => Get.toNamed(AppRoute.invite),
+                    // ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.info_outline),
                       title: const Text('About Axle Manager'),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Get.toNamed('/about'),
+                      onTap: () => Get.toNamed(AppRoute.about),
                     ),
                   ],
                 ),

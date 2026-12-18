@@ -38,7 +38,7 @@ Chart.register(
 
 Chart.defaults.font.family = "'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif";
 Chart.defaults.font.size = 11;
-Chart.defaults.color = '#54626f';
+Chart.defaults.color = '#6e6e6e';
 
 const RANGE_LABELS: Record<InsightGranularity, string> = {
   day: 'Daily',
@@ -46,10 +46,10 @@ const RANGE_LABELS: Record<InsightGranularity, string> = {
   month: 'Monthly',
 };
 
-const CURRENT_COLOR = '#0e7490';
-const PREVIOUS_COLOR = '#b9c6d1';
+const CURRENT_COLOR = '#262626';
+const PREVIOUS_COLOR = '#c4c4c4';
 const REJECT_COLOR = '#b3261e';
-const ACCEPT_COLOR = '#15803d';
+const ACCEPT_COLOR = '#1b7f3b';
 
 function rate(totals: InsightTotals): number | null {
   if (!totals.axles) return null;
@@ -109,7 +109,7 @@ export default function InsightsPage() {
           y: {
             beginAtZero: true,
             ticks: { precision: 0, stepSize: 1 },
-            grid: { color: '#e4eaf0' },
+            grid: { color: '#e6e6e6' },
           },
         },
       },
@@ -165,7 +165,7 @@ export default function InsightsPage() {
           y: {
             beginAtZero: true,
             ticks: { callback: (value) => `${value}%` },
-            grid: { color: '#e4eaf0' },
+            grid: { color: '#e6e6e6' },
           },
         },
       },

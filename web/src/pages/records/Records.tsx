@@ -4,7 +4,11 @@ import { request } from '../../api';
 import { useAuth } from '../../auth';
 import VoidSheetDialog from '../../components/VoidSheetDialog';
 import { formatDate, formatDateTime } from '../../format';
-import { useOpeners, useSessionList } from '../../hooks/useRecords';
+import {
+  notifyOpenSheetChanged,
+  useOpeners,
+  useSessionList,
+} from '../../hooks/useRecords';
 import type { QueueRow } from '../../types';
 
 const PAGE_SIZE = 25;
@@ -264,6 +268,7 @@ export default function Records() {
               method: 'POST',
               body: { reason },
             });
+            notifyOpenSheetChanged(voidFor.id);
             setVoidFor(null);
             reload();
           }}

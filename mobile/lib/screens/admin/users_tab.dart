@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/users_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/services/share_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/admin.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/open_sheet_reminder.dart';
 import '../../widgets/role_choices.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/status_pill.dart';
@@ -74,6 +76,7 @@ class UsersTab extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: <Widget>[
+            const OpenSheetReminder(),
             Row(
               children: <Widget>[
                 Expanded(
@@ -81,7 +84,7 @@ class UsersTab extends StatelessWidget {
                     label: 'Create user',
                     icon: Icons.person_add_alt_1,
                     onPressed: () async {
-                      await Get.toNamed<dynamic>('/create-user');
+                      await Get.toNamed<dynamic>(AppRoute.createUser);
                       await controller.reload();
                     },
                   ),
@@ -125,7 +128,7 @@ class UsersTab extends StatelessWidget {
                             roleLabel: controller.roleLabel,
                             onTap: () async {
                               await Get.toNamed<dynamic>(
-                                '/user',
+                                AppRoute.user,
                                 arguments: user.id,
                               );
                               await controller.reload();

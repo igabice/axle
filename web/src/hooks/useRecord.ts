@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { request } from '../api';
 import type { AuditEvent, ReadingsResult, ScanResult, SessionRecord } from '../types';
 import { errorMessage } from './errors';
+import { notifyOpenSheetChanged } from './useRecords';
 
 /** One sheet: its record, a scan, a save of readings, a submit and a sign-off. */
 export function useRecord(id: string | undefined, loadFailed: string) {
@@ -47,6 +48,7 @@ export function useRecord(id: string | undefined, loadFailed: string) {
   const submit = useCallback(async () => {
     if (!id) return;
     await request(`/api/sessions/${id}/submit`, { method: 'POST' });
+    notifyOpenSheetChanged(id);
   }, [id]);
 
   const voidSheet = useCallback(
@@ -57,6 +59,7 @@ export function useRecord(id: string | undefined, loadFailed: string) {
         body: { reason },
       });
       setRecord(updated);
+      notifyOpenSheetChanged(updated.session.id);
       return updated;
     },
     [id],

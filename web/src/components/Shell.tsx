@@ -10,6 +10,9 @@ import {
   Users as UsersIcon,
 } from 'lucide-react';
 import { useAuth } from '../auth';
+import { formatDate } from '../format';
+import { useOwnOpenSheet } from '../hooks/useRecords';
+import BrandHeader from './BrandHeader';
 
 function SideLink({
   to,
@@ -39,17 +42,18 @@ function SideLink({
 /** The dark sidebar and the main area that the routes render into. */
 export default function Shell() {
   const { user, signOut, can } = useAuth();
+  const openSheet = useOwnOpenSheet(user?.id);
+
   return (
     <div className="app">
       <aside className="sidebar">
         <NavLink to="/" className="side-brand">
-          <span className="brand-mark" aria-hidden="true">
-            QA
-          </span>
-          <div>
-            <div className="brand-name">Axle Manager</div>
-            <div className="brand-sub">Quality records · QAF 7.1</div>
-          </div>
+          <BrandHeader
+            variant="light"
+            logoHeight={24}
+            title="Axle Manager"
+            subtitle="Quality records · QAF 7.1"
+          />
         </NavLink>
 
         <nav className="side-nav" aria-label="Sections">
@@ -116,6 +120,15 @@ export default function Shell() {
       </aside>
 
       <main className="app-main">
+        {openSheet && (
+          <Link to={`/records/${openSheet.id}`} className="open-sheet-banner" role="status">
+            <span>
+              <strong>You have an open sheet.</strong> {formatDate(openSheet.session_date)}
+              {openSheet.shift ? ` · ${openSheet.shift} shift` : ''}
+            </span>
+            <span className="open-sheet-banner-link">Open sheet →</span>
+          </Link>
+        )}
         <Outlet />
       </main>
     </div>

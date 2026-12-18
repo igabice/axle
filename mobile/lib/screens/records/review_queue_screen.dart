@@ -5,12 +5,14 @@ import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/review_queue_controller.dart';
-import '../../controllers/shell_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/records.dart';
 import '../../widgets/app_bar_actions.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/open_sheet_fab.dart';
+import '../../widgets/open_sheet_reminder.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/void_sheet_dialog.dart';
 
@@ -21,20 +23,17 @@ class ReviewQueueScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Get.find<ReviewQueueController>();
     final auth = Get.find<AuthController>();
-    final shell = Get.find<ShellController>();
     final canVoid = auth.can('sheets.void');
-    final canRecord = auth.can('sheets.open');
+    final canOpenSheet = auth.canAny(const <String>[
+      'sheets.open',
+      'sheets.enter',
+    ]);
 
     return Scaffold(
+      floatingActionButton: canOpenSheet ? const OpenSheetFab() : null,
       appBar: AppBar(
         title: const Text('Review queue'),
         actions: <Widget>[
-          if (canRecord)
-            IconButton(
-              tooltip: 'Open a sheet',
-              icon: const Icon(Icons.add_box_outlined),
-              onPressed: () => shell.goTo(ShellSection.sheet),
-            ),
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
@@ -51,6 +50,7 @@ class ReviewQueueScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                const OpenSheetReminder(),
                 Text(
                   'Sheets submitted from the floor and awaiting review. Rejects are marked in red.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -85,7 +85,8 @@ class ReviewQueueScreen extends StatelessWidget {
                     _QueueCard(
                       row: row,
                       canVoid: canVoid,
-                      onOpen: () => Get.toNamed('/record', arguments: row.id),
+                      onOpen: () =>
+                          Get.toNamed(AppRoute.record, arguments: row.id),
                       onVoid: () async {
                         final reason = await showVoidSheetDialog(
                           context,

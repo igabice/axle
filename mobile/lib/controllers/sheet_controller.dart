@@ -34,6 +34,9 @@ class SheetController extends GetxController {
   final RxString draftWheelset = RxString('R');
   final RxBool draftStartup = false.obs;
   final RxList<ShiftSheet> shiftSheets = <ShiftSheet>[].obs;
+  final Rx<ShiftSheet?> ownOpenSheet = Rx<ShiftSheet?>(null);
+  String? _ownerId;
+  int _ownSheetRequest = 0;
 
   Future<void> restore() async {
     pending.value = _queue.length;
@@ -63,6 +66,10 @@ class SheetController extends GetxController {
 
   void resetForSignOut() {
     session.value = null;
+    _ownSheetRequest += 1;
+    ownOpenSheet.value = null;
+    _ownerId = null;
+    shiftSheets.clear();
     error.value = null;
     notice.value = null;
     pending.value = _queue.length;
@@ -81,10 +88,11 @@ class SheetController extends GetxController {
     await _applySession(json);
   }
 
-  Future<void> _applySession(Map<String, dynamic> json) async {
+  Future<SessionRecord> _applySession(Map<String, dynamic> json) async {
     final record = SessionRecord.fromJson(json);
     session.value = record;
     await _prefs.setString('current_session', record.header.id);
+    return record;
   }
 
   void setDraftDate(String value) {
@@ -105,6 +113,65 @@ class SheetController extends GetxController {
     draftStartup.value = value;
   }
 
+  /// Drops the reminder right away when the open sheet closes. A later refresh
+  /// cannot bring it back.
+  void forgetOwnOpenSheet(String id) {
+    if (ownOpenSheet.value?.id != id) return;
+    _ownSheetRequest += 1;
+    ownOpenSheet.value = null;
+  }
+
+  /// Sets the reminder from a session response, so opening a sheet does not
+  /// need another request.
+  void _rememberOwnOpenSheet(SessionRecord record) {
+    final header = record.header;
+    if (!header.isOpen) return;
+    _ownSheetRequest += 1;
+    ownOpenSheet.value = ShiftSheet(
+      id: header.id,
+      sessionDate: header.sessionDate,
+      shift: header.shift,
+      status: header.status,
+      openedBy: null,
+      startedAt: header.startedAt,
+      submittedAt: header.submittedAt,
+      signedAt: header.signedAt,
+    );
+  }
+
+  /// Loads the signed-in user's own open sheet, if there is one. Used by the
+  /// reminder banner on every main tab. Offline errors keep the last value, and
+  /// an older answer never overwrites a newer one.
+  Future<void> refreshOwnOpenSheet({String? userId}) async {
+    if (userId != null && userId.isNotEmpty) _ownerId = userId;
+    final id = _ownerId;
+    if (id == null || id.isEmpty) return;
+    final request = ++_ownSheetRequest;
+    if (_api.token == null) {
+      ownOpenSheet.value = null;
+      return;
+    }
+    try {
+      final json = await _api.listSessions(
+        limit: 1,
+        offset: 0,
+        openedBy: id,
+        status: 'open',
+      );
+      if (request != _ownSheetRequest) return;
+      final raw = json['sessions'];
+      final rows = raw is List<dynamic>
+          ? raw
+                .whereType<Map<String, dynamic>>()
+                .map(QueueRow.fromJson)
+                .toList(growable: false)
+          : const <QueueRow>[];
+      ownOpenSheet.value = rows.isEmpty ? null : ShiftSheet.fromRow(rows.first);
+    } catch (_) {
+      // Keep the last known open sheet while the network is down.
+    }
+  }
+
   Future<void> loadShiftSheets() async {
     try {
       final json = await _api.sameShift(
@@ -120,6 +187,12 @@ class SheetController extends GetxController {
                   .toList(growable: false)
             : const <ShiftSheet>[],
       );
+      // The same-shift answer includes the caller's own open sheet.
+      _ownSheetRequest += 1;
+      final own = json['openSheet'];
+      ownOpenSheet.value = own is Map<String, dynamic>
+          ? ShiftSheet.fromJson(own)
+          : null;
     } catch (_) {
       shiftSheets.clear();
     }
@@ -157,7 +230,7 @@ class SheetController extends GetxController {
     };
     try {
       final json = await _api.send('POST', '/api/sessions', body);
-      await _applySession(json);
+      _rememberOwnOpenSheet(await _applySession(json));
       pending.value = _queue.length;
       return true;
     } on NetworkException {
@@ -176,6 +249,7 @@ class SheetController extends GetxController {
       return false;
     } on ApiException catch (exception) {
       error.value = exception.message;
+      unawaited(loadShiftSheets());
       return false;
     } finally {
       busy.value = false;
@@ -240,7 +314,7 @@ class SheetController extends GetxController {
     final path = '/api/sessions/$id/submit';
     try {
       final json = await _api.send('POST', path, <String, dynamic>{});
-      await _applySession(json);
+      forgetOwnOpenSheet((await _applySession(json)).header.id);
       return true;
     } on NetworkException {
       await _queue.enqueue(
@@ -264,7 +338,7 @@ class SheetController extends GetxController {
     error.value = null;
     try {
       final json = await _api.voidSession(sessionId: id, reason: reason);
-      await _applySession(json);
+      forgetOwnOpenSheet((await _applySession(json)).header.id);
       return true;
     } on ApiException catch (exception) {
       error.value = exception.message;
@@ -298,7 +372,6 @@ class SheetController extends GetxController {
     if (syncing.value || _queue.isEmpty) return;
     syncing.value = true;
     pending.value = _queue.length;
-    var adoptedOpen = false;
     try {
       while (_queue.isNotEmpty) {
         final write = _queue.first;
@@ -306,8 +379,7 @@ class SheetController extends GetxController {
         try {
           final json = await _api.send(write.method, write.path, write.body);
           if (write.kind == 'open' && json['session'] is Map<String, dynamic>) {
-            await _applySession(json);
-            adoptedOpen = true;
+            _rememberOwnOpenSheet(await _applySession(json));
           }
           await _queue.removeFirst();
           pending.value = _queue.length;
@@ -316,6 +388,28 @@ class SheetController extends GetxController {
           if (write.kind == 'submit' && exception.status == 409) {
             await _queue.removeFirst();
             pending.value = _queue.length;
+            continue;
+          }
+          // A queued open that meets the one-open-sheet rule: adopt the sheet
+          // the user already has instead of blocking the queue for ever.
+          if (write.kind == 'open' && exception.status == 409) {
+            await _queue.removeFirst();
+            pending.value = _queue.length;
+            final details = exception.details;
+            final rawId = details is Map<String, dynamic>
+                ? details['sessionId']
+                : null;
+            final id = rawId is String ? rawId : null;
+            if (id != null) {
+              try {
+                await adoptSession(id);
+              } catch (_) {
+                // The open sheet stays reachable in Records.
+              }
+            }
+            notice.value = id != null
+                ? 'You already have an open sheet. It is open now instead.'
+                : 'You already have an open sheet. Submit or discard it before you open a new sheet.';
             continue;
           }
           write.lastError = exception.message;
@@ -330,9 +424,6 @@ class SheetController extends GetxController {
           break;
         }
       }
-      if (adoptedOpen && session.value != null) {
-        await _prefs.setString('current_session', session.value!.header.id);
-      }
       if (session.value != null) {
         try {
           await refreshSession();
@@ -340,6 +431,7 @@ class SheetController extends GetxController {
           // Reading back is optional; the writes are what must not be lost.
         }
       }
+      await refreshOwnOpenSheet();
     } finally {
       syncing.value = false;
       pending.value = _queue.length;
@@ -353,6 +445,8 @@ class SheetController extends GetxController {
 
   Future<void> clearSession() async {
     session.value = null;
+    _ownSheetRequest += 1;
+    ownOpenSheet.value = null;
     await _prefs.remove('current_session');
   }
 }

@@ -9,6 +9,7 @@ import '../../controllers/insights_controller.dart';
 import '../../controllers/records_controller.dart';
 import '../../controllers/review_queue_controller.dart';
 import '../../controllers/roles_controller.dart';
+import '../../controllers/sheet_controller.dart';
 import '../../controllers/shell_controller.dart';
 import '../../controllers/users_controller.dart';
 import '../../core/theme/app_theme.dart';
@@ -17,7 +18,6 @@ import '../admin/admin_screen.dart';
 import '../insights/insights_screen.dart';
 import '../records/records_screen.dart';
 import '../records/review_queue_screen.dart';
-import '../sheet/sheet_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -71,6 +71,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     } catch (_) {
       // Keep the stored user while the network is down.
     }
+    await Get.find<SheetController>().refreshOwnOpenSheet();
   }
 
   @override
@@ -102,7 +103,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return switch (section) {
       ShellSection.insights => const InsightsScreen(),
       ShellSection.queue => const ReviewQueueScreen(),
-      ShellSection.sheet => const SheetScreen(),
       ShellSection.records => const RecordsScreen(),
       ShellSection.admin => const AdminScreen(),
       ShellSection.account => const AccountScreen(),
@@ -113,7 +113,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return switch (section) {
       ShellSection.insights => Icons.insights_outlined,
       ShellSection.queue => Icons.fact_check_outlined,
-      ShellSection.sheet => Icons.qr_code_scanner,
       ShellSection.records => Icons.table_rows_outlined,
       ShellSection.admin => Icons.admin_panel_settings_outlined,
       ShellSection.account => Icons.person_outline,
@@ -124,7 +123,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return switch (section) {
       ShellSection.insights => 'Insights',
       ShellSection.queue => 'Review',
-      ShellSection.sheet => 'Sheet',
       ShellSection.records => 'Records',
       ShellSection.admin => 'Admin',
       ShellSection.account => 'Account',

@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { ApiError, login } from '../../api';
 import { useAuth } from '../../auth';
+import BrandHeader from '../../components/BrandHeader';
 
 const SEEDED = [
   { email: 'supervisor@ronsco.local', password: 'supervisor123', note: 'supervisor — may review' },
@@ -42,8 +43,7 @@ export default function Login() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-head">
-          <div className="brand-name">Axle Manager</div>
-          <div className="brand-sub">Quality records · QAF 7.1</div>
+          <BrandHeader title="Axle Manager" subtitle="Quality records · QAF 7.1" logoHeight={30} />
         </div>
 
         <form onSubmit={(event) => void submit(event)} className="login-form">

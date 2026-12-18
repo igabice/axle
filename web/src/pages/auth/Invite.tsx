@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { useAuth } from '../../auth';
+import BrandHeader from '../../components/BrandHeader';
 import { formatDate } from '../../format';
 import { useInvitation } from '../../hooks/useInvite';
 import { passwordError } from '../../validation';
@@ -46,15 +47,7 @@ export default function Invite() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-head">
-          <div className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              QA
-            </span>
-            <div>
-              <div className="brand-name">Axle Manager</div>
-              <div className="brand-sub">Quality records · QAF 7.1</div>
-            </div>
-          </div>
+          <BrandHeader title="Axle Manager" subtitle="Quality records · QAF 7.1" logoHeight={30} />
         </div>
 
         {invalid && (

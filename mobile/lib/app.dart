@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'bindings/bindings.dart';
+import 'core/routing/app_routes.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/account/about_screen.dart';
 import 'screens/account/change_password_screen.dart';
@@ -14,6 +15,7 @@ import 'screens/records/record_detail_screen.dart';
 import 'screens/sheet/followers_screen.dart';
 import 'screens/sheet/full_check_screen.dart';
 import 'screens/sheet/scan_screen.dart';
+import 'screens/sheet/sheet_screen.dart';
 import 'screens/sheet/summary_screen.dart';
 
 class AxleManagerApp extends StatelessWidget {
@@ -27,57 +29,58 @@ class AxleManagerApp extends StatelessWidget {
       theme: buildTheme(),
       home: const AuthGate(),
       getPages: <GetPage<dynamic>>[
+        GetPage<dynamic>(name: AppRoute.sheet, page: () => const SheetScreen()),
         GetPage<dynamic>(
-          name: '/scan',
+          name: AppRoute.scan,
           page: () => const ScanScreen(),
           binding: ScanBinding(),
         ),
         GetPage<dynamic>(
-          name: '/full-check',
+          name: AppRoute.fullCheck,
           page: () => const FullCheckScreen(),
           binding: FullCheckBinding(),
         ),
         GetPage<dynamic>(
-          name: '/followers',
+          name: AppRoute.followers,
           page: () => const FollowersScreen(),
           binding: FollowersBinding(),
         ),
         GetPage<dynamic>(
-          name: '/summary',
+          name: AppRoute.summary,
           page: () => const SummaryScreen(),
           binding: SummaryBinding(),
         ),
         GetPage<dynamic>(
-          name: '/record',
+          name: AppRoute.record,
           page: () => const RecordDetailScreen(),
           binding: RecordDetailBinding(),
         ),
         GetPage<dynamic>(
-          name: '/lookup',
+          name: AppRoute.lookup,
           page: () => const LookupScreen(),
           binding: LookupBinding(),
         ),
         GetPage<dynamic>(
-          name: '/create-user',
+          name: AppRoute.createUser,
           page: () => const CreateUserScreen(),
           binding: CreateUserBinding(),
         ),
         GetPage<dynamic>(
-          name: '/user',
+          name: AppRoute.user,
           page: () => const UserDetailScreen(),
           binding: UserDetailBinding(),
         ),
         GetPage<dynamic>(
-          name: '/account/password',
+          name: AppRoute.changePassword,
           page: () => const ChangePasswordScreen(),
           binding: ChangePasswordBinding(),
         ),
         GetPage<dynamic>(
-          name: '/invite',
+          name: AppRoute.invite,
           page: () => const InviteScreen(),
           binding: InviteBinding(),
         ),
-        GetPage<dynamic>(name: '/about', page: () => const AboutScreen()),
+        GetPage<dynamic>(name: AppRoute.about, page: () => const AboutScreen()),
       ],
     );
   }

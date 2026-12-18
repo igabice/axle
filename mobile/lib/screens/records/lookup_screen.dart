@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../controllers/lookup_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/records.dart';
 import '../../widgets/app_banner.dart';
@@ -131,7 +132,7 @@ class _HitCard extends StatelessWidget {
         ),
       ),
       child: InkWell(
-        onTap: () => Get.toNamed('/record', arguments: hit.sessionId),
+        onTap: () => Get.toNamed(AppRoute.record, arguments: hit.sessionId),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(14),

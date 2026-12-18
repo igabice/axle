@@ -3,7 +3,7 @@ import 'package:persistent_bottom_nav_bar_v2/persistent_bottom_nav_bar_v2.dart';
 
 import 'auth_controller.dart';
 
-enum ShellSection { insights, queue, sheet, records, admin, account }
+enum ShellSection { insights, queue, records, admin, account }
 
 class ShellController extends GetxController {
   final PersistentTabController tabController = PersistentTabController(
@@ -18,9 +18,6 @@ class ShellController extends GetxController {
     if (auth.can('records.read') ||
         auth.canAny(<String>['sheets.open', 'sheets.enter'])) {
       result.add(ShellSection.queue);
-    }
-    if (auth.canAny(<String>['sheets.open', 'sheets.enter'])) {
-      result.add(ShellSection.sheet);
     }
     if (auth.can('records.read')) result.add(ShellSection.records);
     if (auth.canAny(<String>['users.manage', 'roles.manage'])) {
@@ -42,11 +39,6 @@ class ShellController extends GetxController {
     if (next.isNotEmpty && tabController.index >= next.length) {
       tabController.jumpToTab(next.length - 1);
     }
-  }
-
-  void goTo(ShellSection section) {
-    final index = sections.indexOf(section);
-    if (index >= 0) tabController.jumpToTab(index);
   }
 
   @override

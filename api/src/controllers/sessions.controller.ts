@@ -7,7 +7,7 @@ import { dateOnly, parseDateOnly } from '../dates.ts';
 import { badRequest, conflict, notFound, param, sha256 } from '../http.ts';
 import { choice, customMessage, requiredText, validate } from '../validation.ts';
 import { config } from '../config.ts';
-import type { Prisma } from '../generated/prisma/client.ts';
+import { Prisma } from '../generated/prisma/client.ts';
 import { judgeReading } from '../templates/judge.ts';
 import { nextSlot, resolveDue, type DueMeasure, type DueSet } from '../templates/resolver.ts';
 import type { TemplateDefinition } from '../templates/types.ts';
@@ -184,6 +184,35 @@ interface SessionListQuery {
   to?: string | null;
   limit: number;
   offset: number;
+}
+
+/**
+ * Tells which unique index a P2002 error came from. Prisma adapters report the
+ * fields in different places: `meta.target`, the driver adapter's constraint,
+ * or the error message.
+ */
+function uniqueViolationText(error: Prisma.PrismaClientKnownRequestError): string {
+  const meta = error.meta as
+    | {
+        target?: unknown;
+        driverAdapterError?: {
+          cause?: {
+            constraint?: { fields?: unknown };
+            originalMessage?: string;
+          };
+        };
+      }
+    | undefined;
+  const parts: string[] = [error.message];
+  if (meta?.target) {
+    parts.push(Array.isArray(meta.target) ? meta.target.join(',') : String(meta.target));
+  }
+  const cause = meta?.driverAdapterError?.cause;
+  if (Array.isArray(cause?.constraint?.fields)) {
+    parts.push(cause.constraint.fields.join(','));
+  }
+  if (typeof cause?.originalMessage === 'string') parts.push(cause.originalMessage);
+  return parts.join(' ').toLowerCase();
 }
 
 async function sessionOr404(database: Db, id: string): Promise<SessionRecord> {
@@ -381,8 +410,8 @@ export async function openSheet(req: Request, res: Response) {
   if (!template) notFound(`no template with key ${key}`);
   const def = template.definition as unknown as TemplateDefinition;
 
-  const existing = await database.inspectionSession.findUnique({
-    where: { clientUid },
+  const existing = await database.inspectionSession.findFirst({
+    where: { clientUid, openedBy: req.user!.id },
     select: { id: true },
   });
   if (existing) {
@@ -390,19 +419,53 @@ export async function openSheet(req: Request, res: Response) {
     return;
   }
 
-  const inserted = await database.inspectionSession.create({
-    data: {
-      templateId: template.id,
-      sessionDate: sessionDate ? parseDateOnly(sessionDate) : parseDateOnly(dateOnly(new Date())),
-      shift,
-      operatorInitial: req.user!.name ? initials(req.user!.name) : 'OP',
-      wheelsetSize,
-      columnCount: def.sampling.columns,
-      startup,
-      clientUid,
-      openedBy: req.user!.id,
-    },
-  });
+  let inserted: { id: string };
+  try {
+    inserted = await database.inspectionSession.create({
+      data: {
+        templateId: template.id,
+        sessionDate: sessionDate ? parseDateOnly(sessionDate) : parseDateOnly(dateOnly(new Date())),
+        shift,
+        operatorInitial: req.user!.name ? initials(req.user!.name) : 'OP',
+        wheelsetSize,
+        columnCount: def.sampling.columns,
+        startup,
+        clientUid,
+        openedBy: req.user!.id,
+      },
+      select: { id: true },
+    });
+  } catch (error) {
+    // The partial unique index on (opened_by) where status = 'open' allows only
+    // one open sheet per user, even when two open requests arrive together.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      const target = uniqueViolationText(error);
+      if (target.includes('opened_by') || target.includes('one_open')) {
+        const open = await database.inspectionSession.findFirst({
+          where: { openedBy: req.user!.id, status: 'open' },
+          orderBy: { startedAt: 'desc' },
+          select: { id: true },
+        });
+        conflict('You already have an open sheet. Submit or discard it before you open a new sheet.', {
+          sessionId: open?.id ?? null,
+        });
+      }
+      if (target.includes('client_uid')) {
+        const same = await database.inspectionSession.findFirst({
+          where: { clientUid, openedBy: req.user!.id },
+          select: { id: true },
+        });
+        if (same) {
+          res.status(200).json(await loadRecord(same.id));
+          return;
+        }
+      }
+    }
+    throw error;
+  }
   await audit(database, 'inspection_session', inserted.id, 'opened', req.user!.name);
   res.status(201).json(await loadRecord(inserted.id));
 }
@@ -867,8 +930,8 @@ export async function listSessions(req: Request, res: Response) {
 }
 
 /**
- * Non-void sheets already on one date and shift. The start form asks before
- * it opens a second sheet for the same day and shift.
+ * Non-void sheets already on one date and shift, plus the caller's own open
+ * sheet (on any date and shift). A user can have only one open sheet at a time.
  */
 export async function sameShift(req: Request, res: Response) {
   const database = db();
@@ -877,23 +940,34 @@ export async function sameShift(req: Request, res: Response) {
     req.query,
   );
 
-  const rows = await database.inspectionSession.findMany({
-    where: { sessionDate: parseDateOnly(date), shift, status: { not: 'void' } },
-    orderBy: { startedAt: 'asc' },
-    include: { opener: { select: { displayName: true } } },
+  const [rows, ownOpen] = await Promise.all([
+    database.inspectionSession.findMany({
+      where: { sessionDate: parseDateOnly(date), shift, status: { not: 'void' } },
+      orderBy: { startedAt: 'asc' },
+      include: { opener: { select: { displayName: true } } },
+    }),
+    database.inspectionSession.findFirst({
+      where: { openedBy: req.user!.id, status: 'open' },
+      orderBy: { startedAt: 'desc' },
+      include: { opener: { select: { displayName: true } } },
+    }),
+  ]);
+
+  type ShiftRow = (typeof rows)[number];
+  const mapShiftSheet = (row: ShiftRow) => ({
+    id: row.id,
+    sessionDate: dateOnly(row.sessionDate),
+    shift: row.shift,
+    status: row.status,
+    openedBy: row.opener?.displayName ?? null,
+    startedAt: row.startedAt,
+    submittedAt: row.submittedAt,
+    signedAt: row.signedAt,
   });
 
   res.json({
-    sheets: rows.map((row) => ({
-      id: row.id,
-      sessionDate: dateOnly(row.sessionDate),
-      shift: row.shift,
-      status: row.status,
-      openedBy: row.opener?.displayName ?? null,
-      startedAt: row.startedAt,
-      submittedAt: row.submittedAt,
-      signedAt: row.signedAt,
-    })),
+    sheets: rows.map(mapShiftSheet),
+    openSheet: ownOpen ? mapShiftSheet(ownOpen) : null,
   });
 }
 

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../controllers/auth_controller.dart';
 import '../../controllers/insights_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/insights.dart';
@@ -10,6 +12,8 @@ import '../../widgets/app_banner.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/insights_charts.dart';
 import '../../widgets/metric_tile.dart';
+import '../../widgets/open_sheet_fab.dart';
+import '../../widgets/open_sheet_reminder.dart';
 import '../../widgets/section_card.dart';
 
 class InsightsScreen extends StatelessWidget {
@@ -18,9 +22,15 @@ class InsightsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = Get.find<InsightsController>();
+    final auth = Get.find<AuthController>();
     final theme = Theme.of(context);
+    final canOpenSheet = auth.canAny(const <String>[
+      'sheets.open',
+      'sheets.enter',
+    ]);
 
     return Scaffold(
+      floatingActionButton: canOpenSheet ? const OpenSheetFab() : null,
       appBar: AppBar(
         title: const Text('Insights'),
         actions: <Widget>[
@@ -40,6 +50,7 @@ class InsightsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                const OpenSheetReminder(),
                 SegmentedButton<String>(
                   segments: const <ButtonSegment<String>>[
                     ButtonSegment<String>(value: 'day', label: Text('Daily')),
@@ -171,10 +182,7 @@ class _TotalsGrid extends StatelessWidget {
   final InsightTotals previous;
   final String noun;
 
-  String _delta(int now, int before) {
-    final change = percentChange(now, before);
-    return '$change vs previous $noun';
-  }
+  String _delta(int now, int before) => percentChange(now, before);
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +294,7 @@ class _OpenSheetsCard extends StatelessWidget {
           else
             for (final sheet in data.openSheets)
               InkWell(
-                onTap: () => Get.toNamed('/record', arguments: sheet.id),
+                onTap: () => Get.toNamed(AppRoute.record, arguments: sheet.id),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   child: Row(

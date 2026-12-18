@@ -34,7 +34,11 @@ export default function RecordStart() {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const { open: openSheet } = useCreateRecord();
-  const existing = useShiftSheets(sessionDate, shift);
+  const {
+    sheets: existing,
+    openSheet: ownOpenSheet,
+    reload: reloadShiftSheets,
+  } = useShiftSheets(sessionDate, shift);
 
   const canRecord = can('sheets.open');
 
@@ -46,6 +50,9 @@ export default function RecordStart() {
       navigate(`/records/${session.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not open a sheet.');
+      // The 409 means the caller already has an open sheet; reload so the
+      // warning and link match the API rule.
+      reloadShiftSheets();
     } finally {
       setBusy(false);
     }
@@ -132,13 +139,34 @@ export default function RecordStart() {
         </p>
 
         <div className="entry-actions">
-          <button type="button" className="button primary" onClick={requestOpen} disabled={busy}>
-            {busy ? 'Opening…' : existing.length > 0 ? 'Open another sheet' : 'Open sheet'}
+          <button
+            type="button"
+            className="button primary"
+            onClick={requestOpen}
+            disabled={busy || ownOpenSheet !== null}
+          >
+            {busy ? 'Opening…' : 'Open sheet'}
           </button>
         </div>
       </section>
 
-      {existing.length > 0 && (
+      {ownOpenSheet && (
+        <div className="warn-box" role="status">
+          <strong>You already have an open sheet.</strong>
+          <p>Submit or discard it before you open a new sheet.</p>
+          <ul className="warn-list">
+            <li>
+              <Link to={`/records/${ownOpenSheet.id}`}>
+                Open your sheet · {formatDate(ownOpenSheet.sessionDate)}
+                {ownOpenSheet.shift ? `, ${ownOpenSheet.shift} shift` : ''} · started{' '}
+                {formatDateTime(ownOpenSheet.startedAt)}
+              </Link>
+            </li>
+          </ul>
+        </div>
+      )}
+
+      {!ownOpenSheet && existing.length > 0 && (
         <div className="warn-box" role="status">
           <strong>
             {existing.length === 1
@@ -146,8 +174,8 @@ export default function RecordStart() {
               : `${existing.length} sheets already exist for this date and shift.`}
           </strong>
           <p>
-            Open the existing sheet first if it covers the same work. Open another only when you
-            need a separate sheet.
+            You can have only one open sheet at a time. Open the existing sheet first if it covers
+            the same work.
           </p>
           <ul className="warn-list">
             {existing.map((sheet) => (
@@ -176,12 +204,12 @@ export default function RecordStart() {
           >
             <div>
               <h2 id="second-sheet-title" className="dialog-title">
-                Second sheet for this date and shift?
+                A sheet already exists for this date and shift
               </h2>
               <p className="hint small">
                 {formatDate(sessionDate)}, {shift} shift already has{' '}
-                {existing.length === 1 ? 'a sheet' : `${existing.length} sheets`}. Open the existing
-                one first if it covers the same work.
+                {existing.length === 1 ? 'a sheet' : `${existing.length} sheets`}. You can have only
+                one open sheet at a time. Open the existing sheet first if it covers the same work.
               </p>
             </div>
             <ul className="warn-list">
@@ -215,7 +243,7 @@ export default function RecordStart() {
                 onClick={() => void createSheet()}
                 disabled={busy}
               >
-                {busy ? 'Opening…' : 'Open another sheet'}
+                {busy ? 'Opening…' : 'Open sheet'}
               </button>
             </div>
           </div>

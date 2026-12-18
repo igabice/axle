@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:get/get.dart';
 
 import '../core/api/api_client.dart';
+import '../core/routing/app_routes.dart';
 import '../core/services/share_service.dart';
 import '../core/utils/formatters.dart';
 import '../data/models/audit_event.dart';
 import '../data/models/session.dart';
 import 'auth_controller.dart';
 import 'sheet_controller.dart';
-import 'shell_controller.dart';
 
 class RecordDetailController extends GetxController {
   RecordDetailController({
@@ -115,6 +115,9 @@ class RecordDetailController extends GetxController {
     try {
       final json = await _api.voidSession(sessionId: id, reason: reason);
       record.value = SessionRecord.fromJson(json);
+      final sheet = Get.find<SheetController>();
+      sheet.forgetOwnOpenSheet(id);
+      unawaited(sheet.refreshOwnOpenSheet());
       await _reloadAudit();
       notice.value = 'Sheet voided.';
       return true;
@@ -161,10 +164,8 @@ class RecordDetailController extends GetxController {
     actionError.value = null;
     try {
       await Get.find<SheetController>().adoptSession(id);
-      if (Get.isRegistered<ShellController>()) {
-        Get.find<ShellController>().goTo(ShellSection.sheet);
-      }
       Get.until((route) => route.isFirst);
+      await Get.toNamed(AppRoute.sheet);
     } on ApiException catch (exception) {
       actionError.value = exception.message;
     } on NetworkException catch (exception) {

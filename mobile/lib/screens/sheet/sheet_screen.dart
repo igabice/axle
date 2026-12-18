@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -5,6 +7,7 @@ import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/sheet_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/axle_entry_args.dart';
 import '../../data/models/session.dart';
@@ -48,22 +51,44 @@ class SheetScreen extends StatelessWidget {
   }
 }
 
-class _OpenSheetForm extends StatelessWidget {
+class _OpenSheetForm extends StatefulWidget {
   const _OpenSheetForm({required this.sheet, required this.auth});
 
   final SheetController sheet;
   final AuthController auth;
 
+  @override
+  State<_OpenSheetForm> createState() => _OpenSheetFormState();
+}
+
+class _OpenSheetFormState extends State<_OpenSheetForm> {
+  @override
+  void initState() {
+    super.initState();
+    // Load the caller's open sheet and this date/shift as soon as the form opens.
+    if (widget.auth.can('sheets.open')) {
+      unawaited(widget.sheet.loadShiftSheets());
+    }
+  }
+
+  Future<void> _openRecord(String id) async {
+    await Get.toNamed(AppRoute.record, arguments: id);
+    await widget.sheet.loadShiftSheets();
+  }
+
   Future<void> _open(BuildContext context) async {
+    final sheet = widget.sheet;
+    if (sheet.ownOpenSheet.value != null) return;
     if (sheet.shiftSheets.isNotEmpty) {
       final proceed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Second sheet for this date and shift?'),
+          title: const Text('A sheet already exists for this date and shift'),
           content: Text(
             '${formatDate(sheet.draftDate.value)}, ${sheet.draftShift.value} shift '
             'already has ${sheet.shiftSheets.length == 1 ? 'a sheet' : '${sheet.shiftSheets.length} sheets'}. '
-            'Open the existing one first if it covers the same work.',
+            'You can have only one open sheet at a time. '
+            'Open the existing sheet first if it covers the same work.',
           ),
           actions: <Widget>[
             TextButton(
@@ -72,7 +97,7 @@ class _OpenSheetForm extends StatelessWidget {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Open another sheet'),
+              child: const Text('Open sheet'),
             ),
           ],
         ),
@@ -84,6 +109,8 @@ class _OpenSheetForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sheet = widget.sheet;
+    final auth = widget.auth;
     final theme = Theme.of(context);
     if (!auth.can('sheets.open')) {
       return ListView(
@@ -101,125 +128,159 @@ class _OpenSheetForm extends StatelessWidget {
 
     return RefreshIndicator(
       onRefresh: sheet.loadShiftSheets,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: <Widget>[
-          Text('No sheet open', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 6),
-          Text(
-            'Open a sheet before scanning. One sheet holds three groups of ten axles. '
-            'Every tenth axle is measured in full; the other nine get one verdict.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+      child: Obx(
+        () => ListView(
+          padding: const EdgeInsets.all(16),
+          children: <Widget>[
+            Text('No sheet open', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(
+              'Open a sheet before scanning. One sheet holds three groups of ten axles. '
+              'Every tenth axle is measured in full; the other nine get one verdict.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          SectionCard(
-            title: 'Sheet header',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                DatePickerField(
-                  label: 'Date',
-                  value: sheet.draftDate.value,
-                  onChanged: sheet.setDraftDate,
-                ),
-                const SizedBox(height: 12),
-                Text('Shift', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
-                SegmentedButton<String>(
-                  segments: const <ButtonSegment<String>>[
-                    ButtonSegment<String>(value: 'day', label: Text('Day')),
-                    ButtonSegment<String>(
-                      value: 'afternoon',
-                      label: Text('Afternoon'),
-                    ),
-                  ],
-                  selected: <String>{sheet.draftShift.value},
-                  onSelectionChanged: (selection) =>
-                      sheet.setDraftShift(selection.first),
-                ),
-                const SizedBox(height: 14),
-                Text('Wheelset size', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
-                SegmentedButton<String>(
-                  segments: const <ButtonSegment<String>>[
-                    ButtonSegment<String>(value: 'R', label: Text('Regular')),
-                    ButtonSegment<String>(value: 'OS', label: Text('Oversize')),
-                  ],
-                  selected: <String>{sheet.draftWheelset.value},
-                  onSelectionChanged: (selection) =>
-                      sheet.setDraftWheelset(selection.first),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Drives the wheel seat tolerance: R 8.735–8.765, OS 8.860–8.890.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 4),
-                SwitchListTile(
-                  value: sheet.draftStartup.value,
-                  onChanged: sheet.setDraftStartup,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Start-up / first-off check'),
-                  subtitle: const Text(
-                    'Forces a full check on the first axle.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (sheet.shiftSheets.isNotEmpty)
+            const SizedBox(height: 16),
             SectionCard(
-              title: sheet.shiftSheets.length == 1
-                  ? 'A sheet already exists for this date and shift'
-                  : '${sheet.shiftSheets.length} sheets already exist for this date and shift',
+              title: 'Sheet header',
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Text(
-                    'Open the existing sheet first if it covers the same work.',
+                  DatePickerField(
+                    label: 'Date',
+                    value: sheet.draftDate.value,
+                    onChanged: sheet.setDraftDate,
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Shift', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    segments: const <ButtonSegment<String>>[
+                      ButtonSegment<String>(value: 'day', label: Text('Day')),
+                      ButtonSegment<String>(
+                        value: 'afternoon',
+                        label: Text('Afternoon'),
+                      ),
+                    ],
+                    selected: <String>{sheet.draftShift.value},
+                    onSelectionChanged: (selection) =>
+                        sheet.setDraftShift(selection.first),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Wheelset size', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    segments: const <ButtonSegment<String>>[
+                      ButtonSegment<String>(value: 'R', label: Text('Regular')),
+                      ButtonSegment<String>(
+                        value: 'OS',
+                        label: Text('Oversize'),
+                      ),
+                    ],
+                    selected: <String>{sheet.draftWheelset.value},
+                    onSelectionChanged: (selection) =>
+                        sheet.setDraftWheelset(selection.first),
                   ),
                   const SizedBox(height: 6),
-                  for (final existing in sheet.shiftSheets)
+                  Text(
+                    'Drives the wheel seat tolerance: R 8.735–8.765, OS 8.860–8.890.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    value: sheet.draftStartup.value,
+                    onChanged: sheet.setDraftStartup,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Start-up / first-off check'),
+                    subtitle: const Text(
+                      'Forces a full check on the first axle.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (sheet.ownOpenSheet.value != null)
+              SectionCard(
+                title: 'You already have an open sheet',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'Submit or discard it before you open a new sheet.',
+                    ),
+                    const SizedBox(height: 6),
                     ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.description_outlined),
-                      title: Text(existing.openedBy ?? 'Unknown opener'),
+                      title: Text(
+                        '${formatDate(sheet.ownOpenSheet.value!.sessionDate)}'
+                        '${sheet.ownOpenSheet.value!.shift == null ? '' : ', ${sheet.ownOpenSheet.value!.shift} shift'}',
+                      ),
                       subtitle: Text(
-                        '${existing.statusLabel} · started ${formatDateTime(existing.startedAt)}',
+                        '${sheet.ownOpenSheet.value!.statusLabel} · started '
+                        '${formatDateTime(sheet.ownOpenSheet.value!.startedAt)}',
                       ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () =>
-                          Get.toNamed('/record', arguments: existing.id),
+                      onTap: () => _openRecord(sheet.ownOpenSheet.value!.id),
                     ),
-                ],
+                  ],
+                ),
+              ),
+            if (sheet.ownOpenSheet.value == null &&
+                sheet.shiftSheets.isNotEmpty)
+              SectionCard(
+                title: sheet.shiftSheets.length == 1
+                    ? 'A sheet already exists for this date and shift'
+                    : '${sheet.shiftSheets.length} sheets already exist for this date and shift',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Text(
+                      'You can have only one open sheet at a time. '
+                      'Open the existing sheet first if it covers the same work.',
+                    ),
+                    const SizedBox(height: 6),
+                    for (final existing in sheet.shiftSheets)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.description_outlined),
+                        title: Text(existing.openedBy ?? 'Unknown opener'),
+                        subtitle: Text(
+                          '${existing.statusLabel} · started ${formatDateTime(existing.startedAt)}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _openRecord(existing.id),
+                      ),
+                  ],
+                ),
+              ),
+            Obx(() {
+              final notice = sheet.notice.value;
+              if (notice == null) return const SizedBox.shrink();
+              return AppBanner(message: notice, tone: BannerTone.info);
+            }),
+            Obx(() {
+              final error = sheet.error.value;
+              if (error == null) return const SizedBox.shrink();
+              return AppBanner(message: error, tone: BannerTone.error);
+            }),
+            const SizedBox(height: 4),
+            Obx(
+              () => AppButton(
+                label: 'Open sheet',
+                busyLabel: 'Opening…',
+                busy: sheet.busy.value,
+                icon: Icons.add_box_outlined,
+                onPressed: sheet.ownOpenSheet.value == null
+                    ? () => _open(context)
+                    : null,
               ),
             ),
-          Obx(() {
-            final notice = sheet.notice.value;
-            if (notice == null) return const SizedBox.shrink();
-            return AppBanner(message: notice, tone: BannerTone.info);
-          }),
-          Obx(() {
-            final error = sheet.error.value;
-            if (error == null) return const SizedBox.shrink();
-            return AppBanner(message: error, tone: BannerTone.error);
-          }),
-          const SizedBox(height: 4),
-          Obx(
-            () => AppButton(
-              label: sheet.shiftSheets.isNotEmpty
-                  ? 'Open another sheet'
-                  : 'Open sheet',
-              busyLabel: 'Opening…',
-              busy: sheet.busy.value,
-              icon: Icons.add_box_outlined,
-              onPressed: () => _open(context),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -251,14 +312,14 @@ class _OpenSheetView extends StatelessWidget {
   }
 
   Future<void> _submit() async {
-    final next = await Get.toNamed<dynamic>('/summary');
+    final next = await Get.toNamed<dynamic>(AppRoute.summary);
     if (next == 'new') {
       await sheet.clearSession();
     }
   }
 
   Future<void> _scan() async {
-    await Get.toNamed<dynamic>('/scan');
+    await Get.toNamed<dynamic>(AppRoute.scan);
   }
 
   Future<void> _editUnit(UnitRecord unit) async {
@@ -272,7 +333,7 @@ class _OpenSheetView extends StatelessWidget {
     }
     final args = AxleEntryArgs.fromUnit(unit);
     await Get.toNamed<dynamic>(
-      unit.isFullCheck ? '/full-check' : '/followers',
+      AppRoute.axleEntry(fullCheck: unit.isFullCheck),
       arguments: args,
     );
   }

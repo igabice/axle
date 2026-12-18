@@ -5,12 +5,15 @@ import 'package:get/get.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/records_controller.dart';
+import '../../core/routing/app_routes.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/records.dart';
 import '../../widgets/app_bar_actions.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/date_field.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/open_sheet_fab.dart';
+import '../../widgets/open_sheet_reminder.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/void_sheet_dialog.dart';
 
@@ -22,16 +25,21 @@ class RecordsScreen extends StatelessWidget {
     final controller = Get.find<RecordsController>();
     final auth = Get.find<AuthController>();
     final canVoid = auth.can('sheets.void');
+    final canOpenSheet = auth.canAny(const <String>[
+      'sheets.open',
+      'sheets.enter',
+    ]);
     final theme = Theme.of(context);
 
     return Scaffold(
+      floatingActionButton: canOpenSheet ? const OpenSheetFab() : null,
       appBar: AppBar(
         title: const Text('Records'),
         actions: <Widget>[
           IconButton(
             tooltip: 'Record lookup',
             icon: const Icon(Icons.search),
-            onPressed: () => Get.toNamed('/lookup'),
+            onPressed: () => Get.toNamed(AppRoute.lookup),
           ),
           IconButton(
             tooltip: 'Refresh',
@@ -49,6 +57,7 @@ class RecordsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                const OpenSheetReminder(),
                 Text(
                   'Every sheet in the system, newest first. Filter by who opened it, '
                   'its sign-off state, rejected axles and the sheet date.',
@@ -194,7 +203,8 @@ class RecordsScreen extends StatelessWidget {
                     _RecordCard(
                       row: row,
                       canVoid: canVoid,
-                      onOpen: () => Get.toNamed('/record', arguments: row.id),
+                      onOpen: () =>
+                          Get.toNamed(AppRoute.record, arguments: row.id),
                       onVoid: () async {
                         final reason = await showVoidSheetDialog(
                           context,

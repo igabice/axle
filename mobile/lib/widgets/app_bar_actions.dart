@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../controllers/auth_controller.dart';
 import '../controllers/sheet_controller.dart';
+import '../core/routing/app_routes.dart';
 
 class AppBarActions extends StatelessWidget {
   const AppBarActions({super.key, this.showPending = true});
@@ -40,11 +41,11 @@ class AppBarActions extends StatelessWidget {
           tooltip: 'Account',
           onSelected: (value) async {
             if (value == 'password') {
-              Get.toNamed('/account/password');
+              Get.toNamed(AppRoute.changePassword);
             } else if (value == 'about') {
-              Get.toNamed('/about');
+              Get.toNamed(AppRoute.about);
             } else if (value == 'invite') {
-              Get.toNamed('/invite');
+              Get.toNamed(AppRoute.invite);
             } else if (value == 'logout') {
               await auth.signOut();
             }

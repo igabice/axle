@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import BrandHeader from '../components/BrandHeader';
 
 /**
  * Two image slots wait for real photos. To fill one, put the file in
@@ -152,14 +153,8 @@ export default function About() {
   return (
     <div className="about-page">
       <header className="about-bar">
-        <Link to="/login" className="side-brand about-brand">
-          <span className="brand-mark" aria-hidden="true">
-            QA
-          </span>
-          <span>
-            <span className="brand-name">Axle Manager</span>
-            <span className="brand-sub">Quality records · QAF 7.1</span>
-          </span>
+        <Link to="/login" className="about-brand">
+          <BrandHeader title="Axle Manager" subtitle="Quality records · QAF 7.1" logoHeight={28} />
         </Link>
         <Link to="/login" className="button small">
           Sign in

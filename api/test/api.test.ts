@@ -384,6 +384,148 @@ test('the export refuses an open sheet, an operator, and logs every copy', async
   assert.equal(exported.length, 1);
   assert.equal(exported[0].payload.hashMatches, true);
   assert.equal(exported[0].payload.recordRevision, 1);
+
+  const cleaned = await api(`/api/sessions/${open.body.session.id}/void`, {
+    method: 'POST',
+    token: qualityToken,
+    body: JSON.stringify({ reason: 'test cleanup' }),
+  });
+  assert.equal(cleaned.status, 200, JSON.stringify(cleaned.body));
+});
+
+test('a user can have only one open sheet at a time', async () => {
+  const firstUid = randomUUID();
+  const first = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R', clientUid: firstUid }),
+  });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const firstId = first.body.session.id;
+
+  const second = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+  });
+  assert.equal(second.status, 409, JSON.stringify(second.body));
+  assert.match(second.body.error, /already have an open sheet/);
+  assert.equal(second.body.details.sessionId, firstId);
+
+  // A retry of the same open request still returns the sheet it created.
+  const retry = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R', clientUid: firstUid }),
+  });
+  assert.equal(retry.status, 200, JSON.stringify(retry.body));
+  assert.equal(retry.body.session.id, firstId);
+
+  // Another user can still open a sheet of their own.
+  const supervisorSheet = await api('/api/sessions', {
+    method: 'POST',
+    token: supervisorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'afternoon', wheelsetSize: 'R' }),
+  });
+  assert.equal(supervisorSheet.status, 201, JSON.stringify(supervisorSheet.body));
+  const supervisorId = supervisorSheet.body.session.id;
+
+  // The start-form lookup reports the caller's own open sheet.
+  const own = await api(`/api/sessions/same-shift?date=${TODAY}&shift=day`, { token: operatorToken });
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+  assert.equal(own.body.openSheet.id, firstId);
+  const other = await api(`/api/sessions/same-shift?date=${TODAY}&shift=day`, {
+    token: supervisorToken,
+  });
+  assert.equal(other.body.openSheet.id, supervisorId);
+
+  // After the operator's sheet is voided, the operator can open a new one.
+  const voided = await api(`/api/sessions/${firstId}/void`, {
+    method: 'POST',
+    token: qualityToken,
+    body: JSON.stringify({ reason: 'test cleanup' }),
+  });
+  assert.equal(voided.status, 200, JSON.stringify(voided.body));
+
+  const after = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+  });
+  assert.equal(after.status, 201, JSON.stringify(after.body));
+  assert.notEqual(after.body.session.id, firstId);
+
+  for (const id of [after.body.session.id, supervisorId]) {
+    const cleaned = await api(`/api/sessions/${id}/void`, {
+      method: 'POST',
+      token: qualityToken,
+      body: JSON.stringify({ reason: 'test cleanup' }),
+    });
+    assert.equal(cleaned.status, 200, JSON.stringify(cleaned.body));
+  }
+});
+
+test('the database itself refuses a second open sheet for the same user', async () => {
+  const opened = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+  });
+  assert.equal(opened.status, 201, JSON.stringify(opened.body));
+  const firstId = opened.body.session.id;
+
+  const template = await db().inspectionTemplate.findFirst({ select: { id: true } });
+  const operator = await db().appUser.findUnique({
+    where: { badge: 'OP-900' },
+    select: { id: true },
+  });
+  // A direct insert skips the controller's pre-check, so only the index can stop it.
+  await assert.rejects(
+    () =>
+      db().inspectionSession.create({
+        data: {
+          templateId: template!.id,
+          sessionDate: new Date(),
+          operatorInitial: 'TT',
+          clientUid: randomUUID(),
+          openedBy: operator!.id,
+          status: 'open',
+        },
+      }),
+    (error: any) => error?.code === 'P2002',
+  );
+
+  const cleanedFirst = await api(`/api/sessions/${firstId}/void`, {
+    method: 'POST',
+    token: qualityToken,
+    body: JSON.stringify({ reason: 'test cleanup' }),
+  });
+  assert.equal(cleanedFirst.status, 200, JSON.stringify(cleanedFirst.body));
+
+  // Two open requests at the same time: one sheet opens, the other gets a 409.
+  const [a, b] = await Promise.all([
+    api('/api/sessions', {
+      method: 'POST',
+      token: operatorToken,
+      body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+    }),
+    api('/api/sessions', {
+      method: 'POST',
+      token: operatorToken,
+      body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+    }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [201, 409], `${JSON.stringify(a.body)} ${JSON.stringify(b.body)}`);
+  const refused = a.status === 409 ? a.body : b.body;
+  assert.match(refused.error, /already have an open sheet/);
+  const winnerId = (a.status === 201 ? a.body : b.body).session.id;
+
+  const cleanedWinner = await api(`/api/sessions/${winnerId}/void`, {
+    method: 'POST',
+    token: qualityToken,
+    body: JSON.stringify({ reason: 'test cleanup' }),
+  });
+  assert.equal(cleanedWinner.status, 200, JSON.stringify(cleanedWinner.body));
 });
 
 // ---------------------------------------------------------------------------

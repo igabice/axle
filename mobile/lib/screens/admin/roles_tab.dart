@@ -7,6 +7,7 @@ import '../../controllers/roles_controller.dart';
 import '../../data/models/admin.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/open_sheet_reminder.dart';
 import '../../widgets/role_choices.dart';
 import '../../widgets/section_card.dart';
 
@@ -70,6 +71,7 @@ class RolesTab extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: <Widget>[
+            const OpenSheetReminder(),
             Text(
               'Roles bundle permissions. A change applies on the next request from '
               'each signed-in user.',

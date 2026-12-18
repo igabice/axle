@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../core/api/api_client.dart';
+import '../core/routing/app_routes.dart';
 import '../core/services/barcode_scanner_service.dart';
 import '../data/models/axle_entry_args.dart';
 import '../data/models/scanned_barcode.dart';
@@ -46,7 +47,7 @@ class ScanController extends GetxController {
       scannedBarcode.value = null;
       final args = AxleEntryArgs.fromScan(result);
       final saved = await Get.toNamed<dynamic>(
-        result.due.isFullCheck ? '/full-check' : '/followers',
+        AppRoute.axleEntry(fullCheck: result.due.isFullCheck),
         arguments: args,
       );
       if (saved == true) {
