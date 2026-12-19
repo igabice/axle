@@ -301,6 +301,7 @@ class SignatureRecord {
     required this.meaning,
     required this.recordHash,
     required this.userId,
+    this.comment,
   });
 
   factory SignatureRecord.fromJson(Map<String, dynamic> json) {
@@ -312,6 +313,7 @@ class SignatureRecord {
       signedAt: _string(json['signed_at']) ?? _string(json['signedAt']),
       method: _string(json['method']) ?? '',
       meaning: _string(json['meaning']) ?? '',
+      comment: _string(json['comment']),
       recordHash: _string(json['record_hash']) ?? _string(json['recordHash']),
       userId: _string(json['user_id']) ?? _string(json['userId']),
     );
@@ -323,6 +325,7 @@ class SignatureRecord {
   final String? signedAt;
   final String method;
   final String meaning;
+  final String? comment;
   final String? recordHash;
   final String? userId;
 }

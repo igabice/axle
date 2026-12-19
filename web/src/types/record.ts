@@ -79,6 +79,7 @@ export interface Signature {
   signed_at: string;
   method: string;
   meaning: 'recorded' | 'reviewed' | 'approved';
+  comment: string | null;
   record_hash: string | null;
 }
 

@@ -21,7 +21,7 @@ interface QuickForm {
 export default function RecordSheet({ state }: { state: RecordState }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { user, can } = useAuth();
   const canVoid = can('sheets.void');
 
   const {
@@ -100,6 +100,10 @@ export default function RecordSheet({ state }: { state: RecordState }) {
   }
 
   const { session, template, units } = record;
+  const ownOpen =
+    session.status === 'open' && session.openedBy !== null && session.openedBy === user?.id;
+  const canDiscard =
+    canVoid || (ownOpen && (can('sheets.open') || can('sheets.enter')));
   const columns = template.sampling.columns || 3;
   const lotSize = template.sampling.lotSize || 10;
   const total = columns * lotSize;
@@ -222,7 +226,7 @@ export default function RecordSheet({ state }: { state: RecordState }) {
           ← Review queue
         </Link>
         <div className="toolbar-actions">
-          {canVoid && (
+          {canDiscard && (
             <button
               type="button"
               className="button small"

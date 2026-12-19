@@ -257,11 +257,12 @@ class ApiClient {
   Future<Map<String, dynamic>> signSession({
     required String sessionId,
     required String meaning,
+    String? comment,
   }) {
     return _send(
       'POST',
       '/api/sessions/$sessionId/signatures',
-      <String, dynamic>{'meaning': meaning},
+      <String, dynamic>{'meaning': meaning, 'comment': ?comment},
     );
   }
 

@@ -215,9 +215,10 @@ test('a submitted sheet is signed off by someone other than the recorder', async
   const reviewed = await api(`/api/sessions/${sessionId}/signatures`, {
     method: 'POST',
     token: supervisorToken,
-    body: JSON.stringify({ meaning: 'reviewed' }),
+    body: JSON.stringify({ meaning: 'reviewed', comment: 'Checked the readings.' }),
   });
   assert.equal(reviewed.status, 201, JSON.stringify(reviewed.body));
+  assert.equal(reviewed.body.signatures[0].comment, 'Checked the readings.');
 
   const approved = await api(`/api/sessions/${sessionId}/signatures`, {
     method: 'POST',
@@ -239,6 +240,22 @@ test('a record comes back from an axle serial', async () => {
 
   const rejected = await api('/api/records?serial=AX-0002', { token: qualityToken });
   assert.equal(rejected.body.records[0].verdict, 'rej');
+});
+
+test('an operator can view submitted sheets and look them up', async () => {
+  const list = await api('/api/sessions?status=submitted', { token: operatorToken });
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+
+  const detail = await api(`/api/sessions/${sessionId}`, { token: operatorToken });
+  assert.equal(detail.status, 200, JSON.stringify(detail.body));
+  assert.equal(detail.body.session.id, sessionId);
+
+  const openers = await api('/api/sessions/openers', { token: operatorToken });
+  assert.equal(openers.status, 200, JSON.stringify(openers.body));
+
+  const lookup = await api('/api/records?serial=AX-0001', { token: operatorToken });
+  assert.equal(lookup.status, 200, JSON.stringify(lookup.body));
+  assert.equal(lookup.body.records[0].sessionId, sessionId);
 });
 
 test('a signed sheet refuses further readings', async () => {
@@ -456,6 +473,72 @@ test('a user can have only one open sheet at a time', async () => {
   assert.notEqual(after.body.session.id, firstId);
 
   for (const id of [after.body.session.id, supervisorId]) {
+    const cleaned = await api(`/api/sessions/${id}/void`, {
+      method: 'POST',
+      token: qualityToken,
+      body: JSON.stringify({ reason: 'test cleanup' }),
+    });
+    assert.equal(cleaned.status, 200, JSON.stringify(cleaned.body));
+  }
+});
+
+test('an operator can discard their own open sheet only', async () => {
+  // Another person's open sheet stays closed to an operator.
+  const other = await api('/api/sessions', {
+    method: 'POST',
+    token: supervisorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+  });
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  const otherId = other.body.session.id;
+  const foreign = await api(`/api/sessions/${otherId}/void`, {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ reason: 'not mine' }),
+  });
+  assert.equal(foreign.status, 403, JSON.stringify(foreign.body));
+
+  // The operator discards their own open sheet with a reason.
+  const own = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+  });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  const ownId = own.body.session.id;
+  const discarded = await api(`/api/sessions/${ownId}/void`, {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ reason: 'opened by mistake' }),
+  });
+  assert.equal(discarded.status, 200, JSON.stringify(discarded.body));
+  assert.equal(discarded.body.session.status, 'void');
+
+  const audit = await api(`/api/sessions/${ownId}/audit`, { token: qualityToken });
+  const voided = audit.body.events.find((event: any) => event.action === 'voided');
+  assert.equal(voided.actor, 'Test Operator');
+  assert.equal(voided.payload.reason, 'opened by mistake');
+
+  // Their own sheet can no longer be discarded after submission.
+  const submitted = await api('/api/sessions', {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ sessionDate: TODAY, shift: 'day', wheelsetSize: 'R' }),
+  });
+  assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
+  const submittedId = submitted.body.session.id;
+  await db().inspectionSession.update({
+    where: { id: submittedId },
+    data: { status: 'submitted', submittedAt: new Date() },
+  });
+  const late = await api(`/api/sessions/${submittedId}/void`, {
+    method: 'POST',
+    token: operatorToken,
+    body: JSON.stringify({ reason: 'too late' }),
+  });
+  assert.equal(late.status, 403, JSON.stringify(late.body));
+
+  for (const id of [otherId, submittedId]) {
     const cleaned = await api(`/api/sessions/${id}/void`, {
       method: 'POST',
       token: qualityToken,
@@ -877,7 +960,11 @@ test('the role catalogue names every role, what it grants and who holds it', asy
   assert.ok(admin.members.some((member: any) => member.id === adminId));
   assert.ok(admin.permissions.includes('roles.manage'));
   const operator = body.roles.find((role: any) => role.key === 'operator');
-  assert.deepEqual([...operator.permissions].sort(), ['sheets.enter', 'sheets.open']);
+  assert.deepEqual([...operator.permissions].sort(), [
+    'records.read',
+    'sheets.enter',
+    'sheets.open',
+  ]);
 });
 
 // ---------------------------------------------------------------------------

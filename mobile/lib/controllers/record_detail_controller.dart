@@ -88,12 +88,16 @@ class RecordDetailController extends GetxController {
     return null;
   }
 
-  Future<void> sign(String meaning) async {
+  Future<void> sign(String meaning, {String? comment}) async {
     signingMeaning.value = meaning;
     actionError.value = null;
     notice.value = null;
     try {
-      final json = await _api.signSession(sessionId: id, meaning: meaning);
+      final json = await _api.signSession(
+        sessionId: id,
+        meaning: meaning,
+        comment: comment,
+      );
       record.value = SessionRecord.fromJson(json);
       await _reloadAudit();
       notice.value = meaning == 'approved'
@@ -116,8 +120,12 @@ class RecordDetailController extends GetxController {
       final json = await _api.voidSession(sessionId: id, reason: reason);
       record.value = SessionRecord.fromJson(json);
       final sheet = Get.find<SheetController>();
-      sheet.forgetOwnOpenSheet(id);
-      unawaited(sheet.refreshOwnOpenSheet());
+      if (sheet.session.value?.header.id == id) {
+        await sheet.clearSession();
+      } else {
+        sheet.forgetOwnOpenSheet(id);
+        unawaited(sheet.refreshOwnOpenSheet());
+      }
       await _reloadAudit();
       notice.value = 'Sheet voided.';
       return true;

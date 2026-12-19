@@ -337,8 +337,10 @@ class SheetController extends GetxController {
     if (id == null) return false;
     error.value = null;
     try {
-      final json = await _api.voidSession(sessionId: id, reason: reason);
-      forgetOwnOpenSheet((await _applySession(json)).header.id);
+      await _api.voidSession(sessionId: id, reason: reason);
+      forgetOwnOpenSheet(id);
+      // A discarded sheet is no longer the open sheet on this device.
+      if (session.value?.header.id == id) await clearSession();
       return true;
     } on ApiException catch (exception) {
       error.value = exception.message;

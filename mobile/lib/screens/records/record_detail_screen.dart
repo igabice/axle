@@ -9,6 +9,7 @@ import '../../data/models/audit_event.dart';
 import '../../data/models/session.dart';
 import '../../widgets/app_banner.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/confirm_note_dialog.dart';
 import '../../widgets/record_grid.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/serial_barcode.dart';
@@ -64,6 +65,14 @@ class RecordDetailScreen extends StatelessWidget {
           final canSign = auth.can('sheets.sign');
           final canExport = auth.can('records.export');
           final canVoid = auth.can('sheets.void');
+          final ownOpen =
+              header.status == 'open' &&
+              header.openedBy != null &&
+              header.openedBy == auth.user.value?.id;
+          final canDiscardOwn =
+              ownOpen &&
+              auth.canAny(const <String>['sheets.open', 'sheets.enter']);
+          final canDiscard = canVoid || canDiscardOwn;
           final canAudit = auth.can('audit.read');
           final canEnter = auth.can('sheets.enter');
           final selected = controller.selectedUnit;
@@ -169,7 +178,7 @@ class RecordDetailScreen extends StatelessWidget {
                       onPressed: controller.continueOnSheet,
                     ),
                   ),
-                if (canExport || canVoid) ...<Widget>[
+                if (canExport || canDiscard) ...<Widget>[
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Wrap(
@@ -198,7 +207,7 @@ class RecordDetailScreen extends StatelessWidget {
                                   : 'Export PDF',
                             ),
                           ),
-                        if (canVoid &&
+                        if (canDiscard &&
                             (header.status == 'open' ||
                                 header.status == 'submitted'))
                           OutlinedButton.icon(
@@ -213,7 +222,11 @@ class RecordDetailScreen extends StatelessWidget {
                               await controller.voidSheet(reason);
                             },
                             icon: const Icon(Icons.block, size: 18),
-                            label: const Text('Void sheet'),
+                            label: Text(
+                              header.status == 'open'
+                                  ? 'Discard sheet'
+                                  : 'Void sheet',
+                            ),
                           ),
                       ],
                     ),
@@ -289,6 +302,25 @@ class _SignOffCard extends StatelessWidget {
   final RecordDetailController controller;
   final bool canSign;
 
+  Future<void> _confirmSign(BuildContext context, String meaning) async {
+    final approved = meaning == 'approved';
+    final comment = await showConfirmNoteDialog(
+      context,
+      title: approved ? 'Approve this sheet?' : 'Mark sheet reviewed?',
+      message: approved
+          ? 'The sheet is approved and closed. It cannot change after this. '
+                'Add a comment to explain your approval.'
+          : 'Your signature stores your name, role, time and hash. '
+                'Add a comment to explain your review.',
+      confirmLabel: approved ? 'Approve' : 'Mark reviewed',
+      noteLabel: approved
+          ? 'Approver comment (optional)'
+          : 'Reviewer comment (optional)',
+    );
+    if (comment == null) return;
+    await controller.sign(meaning, comment: comment.isEmpty ? null : comment);
+  }
+
   @override
   Widget build(BuildContext context) {
     final record = controller.record.value;
@@ -327,7 +359,7 @@ class _SignOffCard extends StatelessWidget {
                           controller.signingMeaning.value != null ||
                           status != 'submitted'
                       ? null
-                      : () => controller.sign('reviewed'),
+                      : () => _confirmSign(context, 'reviewed'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -342,7 +374,7 @@ class _SignOffCard extends StatelessWidget {
                           controller.signingMeaning.value != null ||
                           status != 'submitted'
                       ? null
-                      : () => controller.sign('approved'),
+                      : () => _confirmSign(context, 'approved'),
                 ),
               ),
             ],
@@ -414,6 +446,14 @@ class _SignatureTrail extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
+                        if (signature.comment?.isNotEmpty == true)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              signature.comment!,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
                       ],
                     ),
                   ),

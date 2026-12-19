@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, downloadRecordPdf } from '../../api';
 import { useAuth } from '../../auth';
+import ConfirmNoteDialog from '../../components/ConfirmNoteDialog';
 import VoidSheetDialog from '../../components/VoidSheetDialog';
 import { useAudit } from '../../hooks/useRecord';
 import type { RecordState } from './RecordPage';
@@ -17,11 +18,11 @@ import type { AuditEvent, DueCharacteristic, Reading, Signature, Unit } from '..
 
 export default function RecordView({ state }: { state: RecordState }) {
   const { id } = useParams<{ id: string }>();
-  const { can } = useAuth();
+  const { user, can } = useAuth();
 
   const [selected, setSelected] = useState<string | null>(null);
-  const [signError, setSignError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'reviewed' | 'approved' | null>(null);
+  const [signDialog, setSignDialog] = useState<'reviewed' | 'approved' | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
@@ -47,14 +48,11 @@ export default function RecordView({ state }: { state: RecordState }) {
     }
   }
 
-  async function sign(meaning: 'reviewed' | 'approved') {
+  async function sign(meaning: 'reviewed' | 'approved', comment?: string) {
     setBusy(meaning);
-    setSignError(null);
     try {
-      await signRecord(meaning);
+      await signRecord(meaning, comment);
       await reloadAudit();
-    } catch (err) {
-      setSignError(err instanceof ApiError ? err.message : 'Sign-off failed.');
     } finally {
       setBusy(null);
     }
@@ -69,6 +67,9 @@ export default function RecordView({ state }: { state: RecordState }) {
   }
 
   const { session, template, units, signatures } = record;
+  const ownOpen =
+    session.status === 'open' && session.openedBy !== null && session.openedBy === user?.id;
+  const canDiscardOwn = ownOpen && (can('sheets.open') || can('sheets.enter'));
   const columns = template.sampling.columns || 3;
   const lotSize = template.sampling.lotSize || 10;
   const byPosition = new Map(units.map((unit) => [`${unit.column}-${unit.position}`, unit]));
@@ -244,7 +245,7 @@ export default function RecordView({ state }: { state: RecordState }) {
                 type="button"
                 className="button"
                 disabled={!canSign || busy !== null || session.status !== 'submitted'}
-                onClick={() => void sign('reviewed')}
+                onClick={() => setSignDialog('reviewed')}
               >
                 {busy === 'reviewed' ? 'Saving…' : 'Mark reviewed'}
               </button>
@@ -252,28 +253,28 @@ export default function RecordView({ state }: { state: RecordState }) {
                 type="button"
                 className="button primary"
                 disabled={!canSign || busy !== null || session.status !== 'submitted'}
-                onClick={() => void sign('approved')}
+                onClick={() => setSignDialog('approved')}
               >
                 {busy === 'approved' ? 'Approving…' : 'Approve'}
               </button>
             </div>
 
             {!canSign && <p className="hint">Your role cannot sign quality records.</p>}
-            {signError && (
-              <p className="error" role="alert">
-                {signError}
-              </p>
-            )}
 
-            {canVoid && (session.status === 'open' || session.status === 'submitted') && (
+            {(canVoid || canDiscardOwn) &&
+              (session.status === 'open' || session.status === 'submitted') && (
               <div className="panel-actions panel-actions-void">
                 <button
                   type="button"
                   className="button small"
                   onClick={() => setVoiding(true)}
-                  title="Void this sheet and keep it with the status void"
+                  title={
+                    session.status === 'open'
+                      ? 'Discard this open sheet and keep it with the status void'
+                      : 'Void this sheet and keep it with the status void'
+                  }
                 >
-                  Void sheet
+                  {session.status === 'open' ? 'Discard sheet' : 'Void sheet'}
                 </button>
                 <p className="hint small">
                   {session.status === 'open'
@@ -289,6 +290,26 @@ export default function RecordView({ state }: { state: RecordState }) {
           {canAudit && audit && <AuditTrail events={audit} />}
         </aside>
       </div>
+
+      {signDialog && (
+        <ConfirmNoteDialog
+          title={signDialog === 'approved' ? 'Approve this sheet?' : 'Mark this sheet reviewed?'}
+          message={
+            signDialog === 'approved'
+              ? 'The sheet is approved and closed. It cannot change after this. Add a comment to explain your approval.'
+              : 'Your signature stores your name, role, time and hash. Add a comment to explain your review.'
+          }
+          confirmLabel={signDialog === 'approved' ? 'Approve' : 'Mark reviewed'}
+          busyLabel="Saving…"
+          noteLabel={signDialog === 'approved' ? 'Approver comment (optional)' : 'Reviewer comment (optional)'}
+          notePlaceholder="Optional note for the record…"
+          onClose={() => setSignDialog(null)}
+          onConfirm={async (comment) => {
+            await sign(signDialog, comment || undefined);
+            setSignDialog(null);
+          }}
+        />
+      )}
 
       {voiding && (
         <VoidSheetDialog
@@ -464,6 +485,7 @@ function SignatureTrail({ signatures }: { signatures: Signature[] }) {
                 {signature.role} · {signature.method}
                 {signature.record_hash ? ` · ${signature.record_hash.slice(0, 12)}` : ''}
               </div>
+              {signature.comment && <p className="hint small sig-comment">{signature.comment}</p>}
             </li>
           ))}
         </ul>

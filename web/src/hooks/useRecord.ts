@@ -66,11 +66,11 @@ export function useRecord(id: string | undefined, loadFailed: string) {
   );
 
   const sign = useCallback(
-    async (meaning: 'reviewed' | 'approved') => {
+    async (meaning: 'reviewed' | 'approved', comment?: string) => {
       if (!id) throw new Error('No sheet is open.');
       const updated = await request<SessionRecord>(`/api/sessions/${id}/signatures`, {
         method: 'POST',
-        body: { meaning },
+        body: { meaning, ...(comment ? { comment } : {}) },
       });
       setRecord(updated);
       return updated;

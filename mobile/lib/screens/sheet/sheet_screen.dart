@@ -341,7 +341,9 @@ class _OpenSheetView extends StatelessWidget {
   Future<void> _discard() async {
     final reason = await showVoidSheetDialog(
       context,
-      title: 'Discard this open sheet?',
+      title: session.header.status == 'open'
+          ? 'Discard this open sheet?'
+          : 'Void this sheet?',
     );
     if (reason == null) return;
     await sheet.voidCurrent(reason);
@@ -383,9 +385,16 @@ class _OpenSheetView extends StatelessWidget {
     final header = session.header;
     final canEnter = auth.can('sheets.enter') && header.isOpen;
     final canScan = canEnter && session.nextSlot != null;
+    final ownOpen =
+        header.status == 'open' &&
+        header.openedBy != null &&
+        header.openedBy == auth.user.value?.id;
+    final canDiscardOwn =
+        ownOpen && auth.canAny(const <String>['sheets.open', 'sheets.enter']);
     final canVoid =
-        auth.can('sheets.void') &&
-        (header.status == 'open' || header.status == 'submitted');
+        (auth.can('sheets.void') &&
+            (header.status == 'open' || header.status == 'submitted')) ||
+        canDiscardOwn;
 
     return Column(
       children: <Widget>[
@@ -467,7 +476,11 @@ class _OpenSheetView extends StatelessWidget {
                               OutlinedButton.icon(
                                 onPressed: _discard,
                                 icon: const Icon(Icons.block, size: 18),
-                                label: const Text('Discard sheet'),
+                                label: Text(
+                                  header.status == 'open'
+                                      ? 'Discard sheet'
+                                      : 'Void sheet',
+                                ),
                               ),
                           ],
                         ),

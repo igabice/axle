@@ -65,6 +65,7 @@ export interface PdfSignature {
   signed_at: string | Date;
   method: string;
   meaning: string | null;
+  comment?: string | null;
   record_hash: string | null;
 }
 
@@ -955,10 +956,18 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
 
   const signatureRows = input.signatures.length
     ? input.signatures
-    : [{ role: '—', signer_name: 'Not signed', signed_at: null, method: '—', meaning: null, record_hash: null }];
-  const truncatedSignatures = signatureRows.length > 6;
+    : [{ role: '—', signer_name: 'Not signed', signed_at: null, method: '—', meaning: null, comment: null, record_hash: null }];
+  // Reserve space below the table for the statement, identity block and control note.
+  const signaturesBottom = LETTER.height - 50 - 210;
+  let shownSignatures = 0;
 
-  for (const signature of signatureRows.slice(0, 6)) {
+  for (const signature of signatureRows) {
+    if (shownSignatures >= 6) break;
+    const comment = signature.comment?.trim().replace(/\s+/g, ' ');
+    const noteLines = comment ? wrapFit(font, `Note: ${comment}`, 5.4, width, 2) : [];
+    const noteHeight = noteLines.length ? 2 + noteLines.length * 6.6 : 0;
+    if (shownSignatures > 0 && top + 14 + noteHeight > signaturesBottom) break;
+
     text(register, fontBold, signature.role, margin, top + 2, 6, ink);
     text(register, font, fit(font, signature.signer_name, 6, 128), margin + 58, top + 2, 6, ink);
     text(register, font, signature.meaning ?? '—', margin + 190, top + 2, 6, ink);
@@ -974,11 +983,24 @@ export async function renderRecordPdf(input: RecordPdfInput): Promise<Uint8Array
       muted,
     );
     top += 14;
+    if (noteLines.length) {
+      lineBlock(register, font, noteLines, margin + 58, top + 1, 5.4, 6.6, muted);
+      top += noteHeight;
+    }
     hrule(register, margin, top, width, rgb(0.9, 0.91, 0.93), 0.4);
+    shownSignatures += 1;
   }
 
-  if (truncatedSignatures) {
-    text(register, font, `${signatureRows.length - 6} further signature(s) are held in the record's audit trail.`, margin, top + 1, 5.4, muted);
+  if (shownSignatures < signatureRows.length) {
+    text(
+      register,
+      font,
+      `${signatureRows.length - shownSignatures} further signature(s) are held in the record's audit trail.`,
+      margin,
+      top + 1,
+      5.4,
+      muted,
+    );
     top += 8;
   }
 

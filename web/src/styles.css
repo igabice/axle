@@ -1510,6 +1510,10 @@ a:hover {
   padding-bottom: 0;
 }
 
+.signatures .sig-comment {
+  margin: 4px 0 0;
+}
+
 .sig-line {
   display: flex;
   align-items: baseline;

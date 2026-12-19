@@ -38,8 +38,9 @@ export default function Records() {
   const pageNumber = Math.max(Number(search.get('page') ?? 1) || 1, 1);
   const filtered = Boolean(user || status || rejects || from || to);
 
-  const { can } = useAuth();
+  const { user: authUser, can } = useAuth();
   const canVoid = can('sheets.void');
+  const canRecordSheet = can('sheets.open') || can('sheets.enter');
   const [voidFor, setVoidFor] = useState<QueueRow | null>(null);
 
   const openers = useOpeners();
@@ -180,7 +181,7 @@ export default function Records() {
                   <th className="num">Rejects</th>
                   <th>Sign-off</th>
                   <th>Submitted</th>
-                  {canVoid && <th />}
+                  {(canVoid || canRecordSheet) && <th />}
                 </tr>
               </thead>
               <tbody>
@@ -210,18 +211,26 @@ export default function Records() {
                       <span className={`pill ${row.status}`}>{row.status}</span>
                     </td>
                     <td className="muted">{formatDateTime(row.submitted_at)}</td>
-                    {canVoid && (
+                    {(canVoid || canRecordSheet) && (
                       <td className="actions">
-                        {(row.status === 'open' || row.status === 'submitted') && (
-                          <button
-                            type="button"
-                            className="button small"
-                            onClick={() => setVoidFor(row)}
-                            title="Void this sheet and keep it with the status void"
-                          >
-                            Void
-                          </button>
-                        )}
+                        {(row.status === 'open' || row.status === 'submitted') &&
+                          (canVoid ||
+                            (row.status === 'open' &&
+                              canRecordSheet &&
+                              row.opened_by === authUser?.id)) && (
+                            <button
+                              type="button"
+                              className="button small"
+                              onClick={() => setVoidFor(row)}
+                              title={
+                                row.status === 'open'
+                                  ? 'Discard this open sheet and keep it with the status void'
+                                  : 'Void this sheet and keep it with the status void'
+                              }
+                            >
+                              {row.status === 'open' ? 'Discard' : 'Void'}
+                            </button>
+                          )}
                       </td>
                     )}
                   </tr>

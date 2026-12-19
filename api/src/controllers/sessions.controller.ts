@@ -3,6 +3,8 @@ import type { Request, Response } from 'express';
 import Joi from 'joi';
 import { db, type Db } from '../db.ts';
 import { recordEvent } from '../audit.ts';
+import { permissionsOf } from '../auth.ts';
+import { PERMISSION } from '../permissions.ts';
 import { dateOnly, parseDateOnly } from '../dates.ts';
 import { badRequest, conflict, notFound, param, sha256 } from '../http.ts';
 import { choice, customMessage, requiredText, validate } from '../validation.ts';
@@ -80,6 +82,13 @@ const readingsSchema = Joi.object({
 
 const signatureSchema = Joi.object({
   meaning: choice('meaning', ['reviewed', 'approved']).required(),
+  comment: Joi.string()
+    .max(500)
+    .allow('', null)
+    .messages({
+      'string.base': 'comment must be text',
+      'string.max': 'comment must be 500 characters or fewer',
+    }),
 });
 
 const voidSchema = Joi.object({
@@ -262,6 +271,7 @@ function mapSignature(row: SignatureRecord) {
     signed_at: row.signedAt,
     method: row.method,
     meaning: row.meaning,
+    comment: row.comment,
     record_hash: row.recordHash,
     user_id: row.userId,
   };
@@ -773,7 +783,11 @@ export async function signSheet(req: Request, res: Response) {
   if (session.status === 'void') conflict('this sheet is void');
   if (session.status === 'open') conflict('submit the sheet before signing it');
 
-  const { meaning } = validate<{ meaning: 'reviewed' | 'approved' }>(signatureSchema, req.body ?? {});
+  const { meaning, comment } = validate<{
+    meaning: 'reviewed' | 'approved';
+    comment?: string | null;
+  }>(signatureSchema, req.body ?? {});
+  const note = comment?.trim() || null;
   if (meaning === 'approved' && !req.user!.roles.includes('quality')) {
     badRequest('only a quality manager can approve a record');
   }
@@ -793,6 +807,7 @@ export async function signSheet(req: Request, res: Response) {
       signerName: req.user!.name,
       method: 'pin',
       meaning,
+      comment: note,
       recordHash: hash,
       userId: req.user!.id,
     },
@@ -805,13 +820,28 @@ export async function signSheet(req: Request, res: Response) {
     });
   }
 
-  await audit(database, 'inspection_session', session.id, meaning, req.user!.name, { hash });
+  await audit(database, 'inspection_session', session.id, meaning, req.user!.name, {
+    hash,
+    ...(note ? { comment: note } : {}),
+  });
   res.status(201).json(await loadRecord(session.id));
 }
 
 export async function voidSheet(req: Request, res: Response) {
   const database = db();
   const session = await sessionOr404(database, param(req, 'id'));
+  const held = new Set(await permissionsOf(req.user!.id, database));
+  // A void permission voids any sheet. An operator can discard their own open
+  // sheet by mistake, but not a submitted sheet or another person's sheet.
+  const canVoid = held.has(PERMISSION.sheetsVoid);
+  const canDiscardOwn =
+    session.status === 'open' &&
+    session.openedBy === req.user!.id &&
+    (held.has(PERMISSION.sheetsOpen) || held.has(PERMISSION.sheetsEnter));
+  if (!canVoid && !canDiscardOwn) {
+    res.status(403).json({ error: `requires one of: ${PERMISSION.sheetsVoid}` });
+    return;
+  }
   if (session.status === 'void') conflict('already void');
   const { reason } = validate<{ reason: string }>(voidSchema, req.body ?? {});
   await database.inspectionSession.update({

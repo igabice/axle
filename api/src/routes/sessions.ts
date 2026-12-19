@@ -38,7 +38,7 @@ sessionsRouter.post(
   requirePermission(PERMISSION.sheetsSign),
   signSheet,
 );
-sessionsRouter.post('/:id/void', requireAuth, requirePermission(PERMISSION.sheetsVoid), voidSheet);
+sessionsRouter.post('/:id/void', requireAuth, voidSheet);
 sessionsRouter.post(
   '/:id/tool-change',
   requireAuth,
